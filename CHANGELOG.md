@@ -1,5 +1,19 @@
 # Changelog
 
+## v0.12.11 — Vitrine
+
+Constellation can show pages the model writes for you: a page, a scene, a chart or a little tool, drawn live inside the reply and opened by a click into a sealed preview. Opt-in, and off until you turn it on.
+
+### New
+
+- **Artifacts (opt-in).** Pages the model writes inside a reply: ask for a page, a scene, a chart or a tool and it arrives as a live page drawn in the reply, opened by a click into a full preview. The page runs sealed: its own scheme, no network, no storage, no reach into the app, your files or your keys. Off by default and never on by surprise: with the switch off the model is never told, and the note that tells it rides your newest message only, so the system prompt and the cached conversation never change. Later turns carry a single line in the page's place instead of its code; tick "Include code in my next message" to send it once when you want a change. Settings → Generation → Artifacts holds the look (the page, or a compact card), the switch (per chat, or one-shot) and open-automatically. A page is drawn only while it is on screen, and "What was sent" lists the newest turn as named blocks: your message, lore, project instructions, the artifacts note, any ticked code.
+
+### Hardened
+
+- Browser permission requests are denied app-wide, a frame may only load the app's own page or an artifact document, and nothing a page contains is ever parsed as markup in the app.
+
+Upgrading is safe: chats, settings, keys, lorebooks and panes keep their state. Artifacts arrive off; nothing changes until you turn them on.
+
 ## v0.12.10 — Starlight
 
 A polish pass on how the app reads — the color glow, color words, quotes, the sky, corner radii and the small text — plus a fix for overlay panels that had stopped scrolling, and glm-5.4 in the stock model list.
