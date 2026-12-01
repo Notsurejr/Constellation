@@ -48,7 +48,7 @@ Constellation.stream = (function () {
       const p = n.parentElement;
       if (p) {
         const tag = p.tagName.toLowerCase();
-        if (tag !== 'code' && tag !== 'pre' && !p.classList.contains('tok-in')) {
+        if (tag !== 'code' && tag !== 'pre' && !p.classList.contains('tok-in') && !p.closest('.artifact-writing')) {
           tails.push(n);
           dist += n.textContent.length;
           if (dist >= win) break;
@@ -154,7 +154,7 @@ Constellation.stream = (function () {
       if (ink && H.getOpts().streamInk && isFinite(rate)) inkEdge(body, rate);
       if (live) H.followStreamDelta(oldH, oldTop);
       H.updateJumpBtn();
-      if (meta) H.updateMeta(meta, body.textContent, false, opts.model || 'glm-5.3');
+      if (meta) H.updateMeta(meta, H.proseText(body), false, opts.model || 'glm-5.3');
     }
 
     function pump(ts) {
@@ -202,6 +202,8 @@ Constellation.stream = (function () {
         if (thinkDetails && thinkBuf && !anchorOnThink) thinkDetails.open = false;   // fold INSIDE the window — the delta/restore below holds the reader's line through it
         renderPrefix(false, false);   // final render: no scroll write (see renderPrefix)
         H.enhanceCodeBlocks(body);   // finished streaming -> add expand/collapse toggles
+        if (window.Constellation && window.Constellation.artifacts) window.Constellation.artifacts.replyFinished(body);   // "Open automatically"
+        if (meta) H.updateMeta(meta, H.proseText(body), false, opts.model || 'glm-5.3');   // a page is not prose: count once it has taken the code's place
         if (window.Constellation && window.Constellation.colorfx) window.Constellation.colorfx.tagColors(body);   // tag colors in the finished reply
         if (pinned) {
           const dH = sc.scrollHeight - prevH;
@@ -226,7 +228,12 @@ Constellation.stream = (function () {
     const reqSrc = variantTarget ? H.getConv().slice(0, variantCi) : H.getConv();
     const _diagT0 = performance.now();
     const opts = H.getOpts();
-    const reqMsgs = Constellation.compose.trimForApi(opts.contextWindow, Constellation.compose.toApiMessages(opts, H.projectInstructions(), loreCtx, reqSrc));
+    // Named tail blocks for this send (the artifacts note, any code the user ticked): built
+    // here, recorded for the inspector, never stored.
+    const sink = {};
+    const sendOpts = (window.Constellation && Constellation.artifacts) ? Object.assign({}, opts, { tailBlocks: Constellation.artifacts.tailBlocks() }) : opts;
+    const reqMsgs = Constellation.compose.trimForApi(opts.contextWindow, Constellation.compose.toApiMessages(sendOpts, H.projectInstructions(), loreCtx, reqSrc, sink));
+    if (window.Constellation && Constellation.artifacts) Constellation.artifacts.sent();   // what rode this request rides no other
     if (window.Constellation && window.Constellation.diag) window.Constellation.diag.span('compose', performance.now() - _diagT0);
     const seed = H.takePrefill();   // capture + clear: the drawer is strictly one-shot
     if (seed) {
@@ -268,6 +275,7 @@ Constellation.stream = (function () {
       model: opts.model || 'glm-5.3',
       opts: { temperature: opts.temperature, top_p: opts.topP, max_tokens: opts.maxTokens || '(provider default)', thinking: !!opts.thinking, effort: opts.reasoningEffort || 'max', context_window: opts.contextWindow || 0 },
       messages: reqMsgs,
+      tail: sink.tail, original: sink.original,
     });
     H.setCurrentRequest(window.api.chatStream(reqMsgs, opts, {
       onRetry: (attempt) => H.setStatus('retrying… (attempt ' + attempt + ')', 'ok'),

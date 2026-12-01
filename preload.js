@@ -80,6 +80,12 @@ contextBridge.exposeInMainWorld('api', {
 
   cancelStream: (requestId) => ipcRenderer.invoke('chat:cancel', { requestId }),
 
+  // Artifact previews: hand model-written HTML to the main process and get a sandbox-only URL
+  // back; release the document when the preview closes.
+  artifactPut: (html) => ipcRenderer.invoke('artifacts:put', { html }),
+  artifactRelease: (id) => ipcRenderer.invoke('artifacts:release', { id }),
+  artifactSave: (name, code) => ipcRenderer.invoke('artifacts:save', { name, code }),
+
   // Shape A: local CLI bridge (main → renderer → main). Renderer listens for requests, replies.
   onCliReq: (cb) => { ipcRenderer.on('cli:req', (_e, p) => cb(p)); },
   sendCliRes: (p) => { ipcRenderer.send('cli:res', p); },

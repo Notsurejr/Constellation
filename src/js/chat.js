@@ -354,6 +354,7 @@ Constellation.chat = (function () {
       topModel.value = opts.model;   // keep the top-bar switcher in sync
     }
     updateRouteChip();
+    if (window.Constellation && window.Constellation.artifacts) window.Constellation.artifacts.optionsChanged();
   }
 
   // ---- The route chip: how THIS chat's sends travel (connection +, on OpenRouter, provider) ----
@@ -479,6 +480,11 @@ Constellation.chat = (function () {
     opts.immersion = cfg.immersion === true;   // immersion grammar — off until asked for
     opts.paneTeach = cfg.paneTeach !== false;   // diegetic panes teaching — on by default (small block, every chat benefits)
     opts.enableMacros = cfg.enableMacros === true;   // prompt macros in regular chats — default off (paste-corruption guard; cast chats always have them)
+    opts.artifactsEnabled = cfg.artifactsEnabled === true;   // Artifacts (Generation tab): off = the model is never told, pages stay plain code
+    opts.artifactLook = cfg.artifactLook === 'card' ? 'card' : 'render';
+    opts.artifactSwitch = cfg.artifactSwitch === 'oneshot' ? 'oneshot' : 'chat';
+    opts.artifactAutoOpen = cfg.artifactAutoOpen === true;
+    opts.artifacts = false;   // the per-chat switch (gen.artifacts): off in every chat until turned on
     opts.cacheSafeLore = cfg.cacheSafeLore === true;   // cache-friendly lore placement — default off (byte-identical system pile)
     opts.loreBudget = Math.max(2000, Math.min(65536, parseInt(cfg.loreBudget, 10) || 8000));   // total lore chars per send
     opts.sendAttachments = cfg.sendAttachments !== false;   // off = only the newest user message's files are sent
@@ -548,6 +554,7 @@ Constellation.chat = (function () {
       hasFilterEffect: hasFilterEffect,
       filterBtn: filterBtn,
       updateMeta: updateMeta,
+      proseText: proseText,
       takePrefill: () => { const s = activePrefill; activePrefill = ''; return s; },
       setLastRequest: (lr) => { lastRequest = lr; },
       setLastUsage: (u) => { lastUsageCache = u; updateContextMeter(); },
@@ -917,7 +924,25 @@ Constellation.chat = (function () {
     const btn = el.querySelector('[data-action="rawview"]');
     if (btn) btn.textContent = el.__rawView ? '👁 Filtered' : '👁 Raw';
   }
-  function renderBodyHTML(content, opts) { return Constellation.md.render(applyDisplayFilters(content), opts); }
+  // The words of a reply's prose. What a page shows (a title, buttons, the page itself) is not prose.
+  function proseText(el) {
+    let t = el.textContent;
+    el.querySelectorAll('.artifact-slot, .artifact-writing').forEach((s) => { t = t.split(s.textContent).join(''); });
+    return t;
+  }
+  function renderBodyHTML(content, ropts) {
+    const src = applyDisplayFilters(content);
+    // While a page is still being written its fence never floods the reading column: the
+    // stream shows a quiet "writing the page" card instead. The finished reply is rendered
+    // again from the whole text, and enhanceCodeBlocks then builds the page itself.
+    if (ropts && ropts.streaming && window.Constellation && window.Constellation.artifacts && Constellation.artifacts.enabled()) {
+      const segs = compose.splitArtifactFences(src);
+      if (segs.some((s) => s.type === 'artifact')) {
+        return segs.map((s) => (s.type === 'text' ? Constellation.md.render(s.text, ropts) : Constellation.artifacts.writingHTML(s))).join('');
+      }
+    }
+    return Constellation.md.render(src, ropts);
+  }
 
   // ---- dialogue voice + cadence + stream ink (Appearance settings, all off by default) ----
   const DLG_CLASSES = ['dlg-chiaroscuro', 'dlg-glass', 'dlg-editorial', 'dlg-acoustic', 'dlg-dramatis', 'dlg-noir'];
@@ -973,7 +998,8 @@ Constellation.chat = (function () {
   //  Constellation.engines.lore, shared with the CLI so both run identical code. loreQuery stays
   //  here because it reads this chat's conversation.)
   function loreRecent(n) {
-    return conversation.filter((m) => m.role !== 'system').slice(-(n || 16)).map((m) => ({ role: m.role, content: m.content || '' }));
+    // A page the model wrote is not prose: lore keys are never matched inside its code.
+    return conversation.filter((m) => m.role !== 'system').slice(-(n || 16)).map((m) => ({ role: m.role, content: m.role === 'assistant' && opts.artifactsEnabled ? compose.collapseArtifacts(m.content || '') : (m.content || '') }));
   }
   // Linger/cooldown state lives per chat (which entry fired when) — localStorage, keyed by
   // session id. Ephemeral guidance, not story data.
@@ -1035,7 +1061,9 @@ Constellation.chat = (function () {
     const conv = base.concat([{ role: 'user', content: String(msg || '') }]);
     const recentMsgs = conv.filter((m) => m.role !== 'system').slice(-16).map((m) => ({ role: m.role, content: m.content || '' }));
     const lc = await Constellation.engines.lore.buildLoreContext(activeLore, recentMsgs, loreEmbedFn(), { state: loreState(), scanDepth: 4, budget: opts.loreBudget, tag: opts.loreTag });
-    let reqMsgs = compose.trimForApi(opts.contextWindow, compose.toApiMessages(opts, projectInstructions, lc, conv));
+    const labOpts = Object.assign({}, opts);
+    if (window.Constellation && window.Constellation.artifacts && Constellation.artifacts.enabled()) labOpts.tailBlocks = Constellation.artifacts.tailBlocks();
+    let reqMsgs = compose.trimForApi(opts.contextWindow, compose.toApiMessages(labOpts, projectInstructions, lc, conv));
     const trimmedMessages = Math.max(0, conv.length - reqMsgs.filter((m) => m.role !== 'system').length);   // silent trimming misattributed to prompts is a lab's worst false positive
     if (system != null && String(system).length) {
       const stripped = reqMsgs.filter((m) => m.role !== 'system');
@@ -1089,6 +1117,7 @@ Constellation.chat = (function () {
   }
   function enhanceCodeBlocks(bodyEl) {
     if (!bodyEl) return;
+    let artSeen = 0;   // the nth artifact fence in this reply
     const pres = bodyEl.querySelectorAll('pre');
     for (const pre of pres) {
       if (pre.closest('.codeblock') || pre.dataset.enhanced === '1') continue;
@@ -1096,6 +1125,12 @@ Constellation.chat = (function () {
       const code = pre.querySelector('code');
       const lang = ((code && code.className.match(/language-([\w-]+)/)) || [])[1] || '';
       if (!pre.textContent.trim()) continue;   // hollow fence: nothing to pane
+      // A page the model wrote (a fenced artifact-html block) takes the place of its code block:
+      // the page itself, or its card. Constellation.artifacts owns everything about it.
+      if (lang.toLowerCase() === compose.ARTIFACT_LANG && window.Constellation && window.Constellation.artifacts && Constellation.artifacts.enabled()) {
+        pre.replaceWith(Constellation.artifacts.slotFor(bodyEl, artSeen++));
+        continue;
+      }
       const wrap = document.createElement('div');
       wrap.className = 'codeblock';
       if (lang) wrap.dataset.lang = lang;
@@ -1612,7 +1647,7 @@ Constellation.chat = (function () {
     if (role === 'assistant') {
       const meta = document.createElement('div');
       meta.className = 'msg-meta';
-      updateMeta(meta, body.textContent, !!(flags && flags.edited), flags && flags.model);
+      updateMeta(meta, proseText(body), !!(flags && flags.edited), flags && flags.model);
       el.appendChild(meta);
     }
 
@@ -1761,6 +1796,47 @@ Constellation.chat = (function () {
 
 
   // ---- the "what was sent" inspector: click the ◐ meter to see the exact last request ----
+  // The newest turn as a list of NAMED blocks: what the user wrote, then everything that rides
+  // this one send (lore, project instructions, the artifacts note, any ticked code). The blocks
+  // are never stored and never enter the system prompt.
+  function requestBlock(name, sizeText, tag, text, open) {
+    const b = document.createElement('div');
+    b.className = 'request-block tail';
+    const head = document.createElement('div');
+    head.className = 'request-block-head';
+    const n = document.createElement('span'); n.className = 'request-block-name'; n.textContent = name;
+    const s = document.createElement('span'); s.className = 'request-block-size'; s.textContent = sizeText;
+    head.appendChild(n);
+    if (tag) { const t = document.createElement("span"); t.className = "request-block-tag"; t.textContent = tag; head.appendChild(t); }
+    head.appendChild(s);
+    b.appendChild(head);
+    const d = document.createElement('details');
+    if (open) d.open = true;
+    const sum = document.createElement('summary');
+    sum.textContent = 'Show the text';
+    const pre = document.createElement('div');
+    pre.className = 'request-text';
+    pre.textContent = text;
+    d.appendChild(sum);
+    d.appendChild(pre);
+    b.appendChild(d);
+    return b;
+  }
+  function requestTailRow(info) {
+    const row = document.createElement('div');
+    row.className = 'request-msg role-user';
+    const head = document.createElement('div');
+    head.className = 'request-msg-head';
+    const chip = document.createElement('span'); chip.className = 'request-role'; chip.textContent = 'user';
+    const size = document.createElement('span'); size.className = 'request-size';
+    const tail = (info.tail || []).map((b) => ({ name: b.name, text: String(b.text || '') }));
+    size.textContent = '1 message + ' + tail.length + ' tail block' + (tail.length === 1 ? '' : 's') + ' for this send';
+    head.appendChild(chip); head.appendChild(size);
+    row.appendChild(head);
+    row.appendChild(requestBlock('Your message', 'stored in the chat', '', String(info.original || ''), true));
+    tail.forEach((b) => row.appendChild(requestBlock(b.name, '~' + Math.ceil(b.text.length / 4) + ' tokens', 'rides this send only', b.text, false)));
+    return row;
+  }
   function viewLastRequest() {
     const ov = document.getElementById('requestOverlay');
     const summary = document.getElementById('requestSummary');
@@ -1780,7 +1856,10 @@ Constellation.chat = (function () {
       summary.textContent = lastRequest.model + ' · ' + lastRequest.messages.length + ' messages · ~' + (est >= 1000 ? (est / 1000).toFixed(1) + 'k' : est) + ' tokens · temp ' + o.temperature + ' · top_p ' + o.top_p
         + ' · thinking ' + (o.thinking ? 'on (' + o.effort + ')' : 'off') + ' · max_tokens ' + o.max_tokens
         + (o.context_window ? ' · trimmed to ' + o.context_window + ' ctx' : '') + ' · sent ' + lastRequest.at;
+      const newestUser = Array.isArray(lastRequest.tail) ? lastRequest.messages.map((x) => x && x.role).lastIndexOf('user') : -1;
       lastRequest.messages.forEach((m, i) => {
+        if (i === newestUser) { body.appendChild(requestTailRow(lastRequest)); return; }   // shown as named blocks
+
         const row = document.createElement('div');
         row.className = 'request-msg role-' + (m.role || 'user');
         const head = document.createElement('div');
@@ -1835,6 +1914,8 @@ Constellation.chat = (function () {
     usage = { tokens: 0, requests: 0 };
     currentCharacter = null;
     opts.castMacros = false;   // macros are a cast-chat feature; a fresh chat never substitutes
+    opts.artifacts = false;   // the per-chat Artifacts switch never carries into a fresh chat
+    if (window.Constellation && window.Constellation.artifacts) window.Constellation.artifacts.sweep();
     pendingFiles = [];
     lastRequest = null;   // the inspector shows per-chat sends; switching chats clears it
     lastUsageCache = null;   // cache accounting is per-chat too
@@ -1872,6 +1953,8 @@ Constellation.chat = (function () {
     if (gen) setOptions(gen);   // restore THIS chat's generation settings
     const swap = () => {
       reset();
+      opts.artifacts = !!(gen && gen.artifacts);   // this chat's own Artifacts switch
+      if (window.Constellation && window.Constellation.artifacts) window.Constellation.artifacts.optionsChanged();
       // Cast chats (and only cast chats) get send-time macros — a chat started from a card
       // opted into the engine; everything else must relay macro SYNTAX verbatim (changelogs,
       // prompt examples, documentation) without the dice rolling behind the reader's back.
@@ -1916,7 +1999,7 @@ Constellation.chat = (function () {
   function genSnapshot() {
     // Full generation settings persist per chat (this used to carry only the model — the
     // documented restore never actually survived a reload). provider = the chat's route.
-    return { model: opts.model, provider: opts.provider || '', chronicleModel: opts.chronicleModel || '', chronicleProvider: opts.chronicleProvider || '', temperature: opts.temperature, topP: opts.topP, maxTokens: opts.maxTokens, thinking: !!opts.thinking, reasoningEffort: opts.reasoningEffort, streamCps: opts.streamCps, contextWindow: opts.contextWindow, preservedThinking: opts.preservedThinking, sendAttachments: opts.sendAttachments };
+    return { artifacts: !!opts.artifacts, model: opts.model, provider: opts.provider || '', chronicleModel: opts.chronicleModel || '', chronicleProvider: opts.chronicleProvider || '', temperature: opts.temperature, topP: opts.topP, maxTokens: opts.maxTokens, thinking: !!opts.thinking, reasoningEffort: opts.reasoningEffort, streamCps: opts.streamCps, contextWindow: opts.contextWindow, preservedThinking: opts.preservedThinking, sendAttachments: opts.sendAttachments };
   }
 
   // Persist the current chat (messages + instructions + settings) now — used when you edit
@@ -1962,5 +2045,5 @@ Constellation.chat = (function () {
     }
   }
 
-  return { init, setPrompts, getPrompts, getOptions, persist, setOptions, setActiveLore, setPhraseBans, setDraft, scrollToMatch, scrollToMessage, refreshBookmarkGlyphs, reset, loadSession, getUserWriting, recentMessages, getState, testRetrieve, testBans, dryRun, applyDialogue, loreBench, displayFiltersRules, toggleDisplayFilter, reloadDisplayFilters, renderBodyHTML, enhanceCodeBlocks, attachFiles: (files) => handleFiles(files), testCompose: (list) => compose.toApiMessages(opts, projectInstructions, null, list || conversation) };   // bare call = the live conversation (probe convention)
+  return { init, rerenderAllBodies, proseText, setPrompts, getPrompts, getOptions, persist, setOptions, setActiveLore, setPhraseBans, setDraft, scrollToMatch, scrollToMessage, refreshBookmarkGlyphs, reset, loadSession, getUserWriting, recentMessages, getState, testRetrieve, testBans, dryRun, applyDialogue, loreBench, displayFiltersRules, toggleDisplayFilter, reloadDisplayFilters, renderBodyHTML, enhanceCodeBlocks, attachFiles: (files) => handleFiles(files), testCompose: (list) => { const o = Object.assign({}, opts); if (window.Constellation && Constellation.artifacts && Constellation.artifacts.enabled()) o.tailBlocks = Constellation.artifacts.tailBlocks(); return compose.toApiMessages(o, projectInstructions, null, list || conversation); } };   // bare call = the live conversation (probe convention)
 })();

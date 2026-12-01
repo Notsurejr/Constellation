@@ -143,7 +143,7 @@ Constellation.compose = (function () {
   //   list: the conversation (ALWAYS explicit — [{role, content, files?, reasoning?}…],
   //         list[0] is the system message)
   // Only request COPIES are rewritten; the source list is never mutated.
-  function toApiMessages(opts, projectInstructions, loreCtx, list) {
+  function toApiMessages(opts, projectInstructions, loreCtx, list, sink) {
     const preserve = !!opts.thinking && opts.preservedThinking !== false;   // GLM Preserved Thinking (user-adjustable)
     // Preserved-thinking DEPTH: 0 = every prior assistant turn echoes its reasoning
     // (classic behavior); N = only the last N assistant turns carry reasoning on the wire —
@@ -186,10 +186,22 @@ Constellation.compose = (function () {
         }
         return { role: 'user', content: composeUserContent(m) };   // text files only → single string
       }
-      const o = { role: m.role, content: m.content };
+      const o = { role: m.role, content: m.role === 'assistant' && opts.artifactsEnabled ? collapseArtifacts(m.content) : m.content };
       if (preserve && m.role === 'assistant' && m.reasoning && (pDepth === 0 || i >= reasoningKeepFrom)) o.reasoning_content = m.reasoning;
       return o;
     });
+    // Named tail blocks: every addition to the NEWEST user turn is recorded here in reading
+    // order (top to bottom). The inspector lists them by name, and later features (a spatial
+    // anchor, a research brief) join the same list instead of growing their own injection.
+    // `sink`, when given, receives { tail, original }; nothing is added to the wire objects
+    // themselves, because providers may refuse unknown keys.
+    const tailLog = [];   // application order: the last entry applied is read first
+    let tailUserIdx = -1;
+    for (let i = out.length - 1; i >= 0; i--) if (out[i].role === 'user') { tailUserIdx = i; break; }
+    let newestStored = '';
+    for (let i = list.length - 1; i >= 0; i--) {
+      if (list[i] && list[i].role === 'user') { newestStored = typeof list[i].content === 'string' ? list[i].content : JSON.stringify(list[i].content || ''); break; }
+    }
     // Lorebook: inject only the RELEVANT world context (constant entries + keyword matches + the
     // top BM25 passages from big reference docs) as a clearly-labeled section. Entries with a
     // DEPTH set ride inside the message stack instead — N messages from the bottom, near the
@@ -229,6 +241,7 @@ Constellation.compose = (function () {
           if (t) t.text = fence + '\n\n' + t.text;
           else target.content.push({ type: 'text', text: fence.trim() });
         }
+        if (ti === tailUserIdx) tailLog.push({ name: 'Lore', text: fence });
       }
     }
     // The writer's hand (optional, off by default): your sculpted edits, shown to the model as the
@@ -269,13 +282,15 @@ Constellation.compose = (function () {
       while (targetIdx > 0 && out[targetIdx].role !== 'user') targetIdx--;
       if (targetIdx >= 1) {
         const target = out[targetIdx];
+        let placed = false;
         if (typeof target.content === 'string') {
-          if (target.content.indexOf(marker) === -1) target.content = fence + '\n\n' + target.content;
+          if (target.content.indexOf(marker) === -1) { target.content = fence + '\n\n' + target.content; placed = true; }
         } else if (Array.isArray(target.content)) {
           const t = target.content.find((p) => p && p.type === 'text');
-          if (t) { if (String(t.text || '').indexOf(marker) === -1) t.text = fence + '\n\n' + String(t.text || ''); }
-          else target.content.push({ type: 'text', text: fence.trim() });
+          if (t) { if (String(t.text || '').indexOf(marker) === -1) { t.text = fence + '\n\n' + String(t.text || ''); placed = true; } }
+          else { target.content.push({ type: 'text', text: fence.trim() }); placed = true; }
         }
+        if (placed && targetIdx === tailUserIdx) tailLog.push({ name: 'Project instructions', text: fence });
       }
     }
     // Card re-injection (cast chats): the compiled character/persona blocks re-enter the
@@ -299,13 +314,15 @@ Constellation.compose = (function () {
           const fence = '<' + ltag + ':card recall>\n' + text + '\n</' + ltag + ':card recall>';
           const marker = '<' + ltag + ':card recall>';
           // PREPEND: the recall reads before the message's own words (Setting → Action order).
+          let placed = false;
           if (typeof target.content === 'string') {
-            if (target.content.indexOf(marker) === -1) target.content = fence + '\n\n' + target.content;
+            if (target.content.indexOf(marker) === -1) { target.content = fence + '\n\n' + target.content; placed = true; }
           } else if (Array.isArray(target.content)) {
             const t = target.content.find((p) => p && p.type === 'text');
-            if (t) { if (String(t.text || '').indexOf(marker) === -1) t.text = fence + '\n\n' + String(t.text || ''); }
-            else target.content.push({ type: 'text', text: fence.trim() });
+            if (t) { if (String(t.text || '').indexOf(marker) === -1) { t.text = fence + '\n\n' + String(t.text || ''); placed = true; } }
+            else { target.content.push({ type: 'text', text: fence.trim() }); placed = true; }
           }
+          if (placed && ti === tailUserIdx) tailLog.push({ name: 'Card recall', text: fence });
         }
       }
     }
@@ -328,6 +345,7 @@ Constellation.compose = (function () {
             if (t) t.text = block + '\n\n' + String(t.text || '');
             else target.content.push({ type: 'text', text: block });
           }
+          tailLog.push({ name: 'Lore', text: block });
         }
       }
     }
@@ -341,6 +359,25 @@ Constellation.compose = (function () {
     // still standing in the newest user turn (dry-runs, probes, future callers).
     // Regular chats can OPT IN via Settings → Writing → "Prompt macros in regular chats"
     // (opts.enableMacros) — default off, so pasted syntax stays literal unless asked for.
+    // Caller-supplied blocks (Constellation.artifacts builds today's list). The first entry sits
+    // lowest, nearest the blocks above and the message's own words; the last one reads first.
+    if (Array.isArray(opts.tailBlocks) && tailUserIdx >= 1) {
+      for (const b of opts.tailBlocks) {
+        if (!b || typeof b.text !== 'string' || !b.text.trim()) continue;
+        const target = out[tailUserIdx];
+        if (typeof target.content === 'string') target.content = b.text + '\n\n' + target.content;
+        else if (Array.isArray(target.content)) {
+          const t = target.content.find((p) => p && p.type === 'text');
+          if (t) t.text = b.text + '\n\n' + String(t.text || '');
+          else target.content.push({ type: 'text', text: b.text });
+        }
+        tailLog.push({ name: String(b.name || 'Note'), text: b.text });
+      }
+    }
+    if (sink && typeof sink === 'object') {
+      sink.tail = tailLog.slice().reverse();
+      sink.original = newestStored;
+    }
     if (opts.castMacros || opts.enableMacros) {
       const turns = list.filter((m) => m.role === 'user').length;
       if (out[0] && out[0].role === 'system' && MACRO_HINT.test(out[0].content)) {
@@ -363,6 +400,108 @@ Constellation.compose = (function () {
     return out;
   }
 
+  // ---- Artifacts on the wire ----
+  // A page the model wrote travels as a fenced block whose language line is artifact-html
+  // followed by the title ("```artifact-html Market stall at dusk"). On the wire a FINISHED page
+  // in an earlier reply is replaced by one line: the user already has the page, and resending its
+  // code on every later turn would cost thousands of tokens each time. The chat file is never
+  // touched, and a page goes out in full only when the user ticks "Include code in my next
+  // message" (artifactTailBlocks).
+  const ARTIFACT_LANG = 'artifact-html';
+  const ARTIFACT_FENCE_RX = /^ {0,3}```artifact-html[ \t]*(.*)$/;
+  const CLOSE_FENCE_RX = /^ {0,3}```[ \t]*$/;
+  function artifactFences(text) {
+    const src = String(text || '');
+    const lines = src.split('\n');
+    const out = [];
+    let i = 0;
+    let at = 0;   // char offset of line i
+    while (i < lines.length) {
+      const line = lines[i];
+      const m = ARTIFACT_FENCE_RX.exec(line);
+      if (!m) {
+        // Any other fenced block is skipped whole, so an example of the syntax inside an
+        // ordinary code block is never mistaken for a page.
+        const open = /^ {0,3}(`{3,}|~{3,})/.exec(line);
+        if (open) {
+          const closer = new RegExp('^ {0,3}' + (open[1][0] === '`' ? '`' : '~') + '{' + open[1].length + ',}[ \t]*$');
+          do { at += lines[i].length + 1; i++; } while (i < lines.length && !closer.test(lines[i]));
+          if (i < lines.length) { at += lines[i].length + 1; i++; }
+          continue;
+        }
+        at += line.length + 1;
+        i++;
+        continue;
+      }
+      const start = i;
+      const charStart = at;
+      at += line.length + 1;
+      i++;
+      const body = [];
+      while (i < lines.length && !CLOSE_FENCE_RX.test(lines[i])) { body.push(lines[i]); at += lines[i].length + 1; i++; }
+      const complete = i < lines.length;
+      out.push({
+        title: m[1].trim(), code: body.join('\n'), lines: body.length, complete,
+        start, end: complete ? i : lines.length - 1,
+        charStart, charEnd: complete ? at + lines[i].length + 1 : src.length,
+      });
+      if (complete) { at += lines[i].length + 1; i++; }
+    }
+    return out;
+  }
+  function artifactStub(f) {
+    return '[artifact "' + (f.title || 'Untitled') + '" | HTML, ' + f.lines + ' lines | kept in the chat for the user; its code is not resent. To change the page, write it again in full in a new artifact-html block.]';
+  }
+  // Wire-only: every FINISHED page becomes its one-line stub. Prose, ordinary code and a page
+  // that was cut off mid-write are left exactly as they are.
+  function collapseArtifacts(text) {
+    if (typeof text !== 'string' || text.indexOf(ARTIFACT_LANG) === -1) return text;
+    const lines = text.split('\n');
+    const fences = artifactFences(text).filter((f) => f.complete);
+    for (let k = fences.length - 1; k >= 0; k--) {
+      const f = fences[k];
+      lines.splice(f.start, f.end - f.start + 1, artifactStub(f));
+    }
+    return lines.join('\n');
+  }
+  // For the typewriter: the reply cut into prose segments and page segments, so a page that is
+  // still being written is never shown as a wall of code.
+  function splitArtifactFences(text) {
+    const src = String(text || '');
+    const segs = [];
+    let pos = 0;
+    for (const f of artifactFences(src)) {
+      if (f.charStart > pos) segs.push({ type: 'text', text: src.slice(pos, f.charStart) });
+      segs.push({ type: 'artifact', title: f.title, lines: f.lines, complete: f.complete });
+      pos = f.charEnd;
+    }
+    if (pos < src.length) segs.push({ type: 'text', text: src.slice(pos) });
+    return segs;
+  }
+  // What the model is told. It rides the newest user turn, and only while artifacts are on for
+  // the chat; the system prompt never changes.
+  const ARTIFACT_NOTE = [
+    '<artifacts>',
+    'You may build an interactive page for the user: ONE self-contained HTML file in ONE fenced code block whose language line is `artifact-html` followed by the page title, like `artifact-html Market stall at dusk`. Do this only when the user asks for a page, a scene, a chart, a diagram or a tool to look at, never on your own.',
+    'Rules: plain HTML, CSS and JavaScript, everything inline. No external scripts, stylesheets, fonts, images, and no network requests of any kind: the page runs sealed, offline, with no access to this app. Keep it under 300 lines. Say in your prose what the page shows.',
+    'An earlier reply may carry a line like [artifact "..."]: that page is kept for the user and its code is not resent, so to change it write the complete page again in a new block, unless its code appears below.',
+    '</artifacts>',
+  ].join('\n');
+  // The blocks Constellation adds for this send. First in the list = lowest on the wire, nearest
+  // the message's own words. `includes` = [{ title, code }] the user ticked; `noteOn` = the model
+  // is told about artifacts on this send.
+  function artifactTailBlocks(includes, noteOn) {
+    const blocks = [];
+    for (const a of (Array.isArray(includes) ? includes : [])) {
+      if (!a || typeof a.code !== 'string' || !a.code.trim()) continue;
+      const title = String(a.title || 'Untitled').replace(/["<>&]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80) || 'Untitled';
+      blocks.push({ name: 'Included code: ' + title, text: '<artifact_code title="' + title + '">\n```html\n' + a.code + '\n```\n</artifact_code>' });
+    }
+    if (noteOn) blocks.push({ name: 'Artifacts note', text: ARTIFACT_NOTE });
+    return blocks;
+  }
+
+
   // ---- the sliding context window ----
   // If a token cap is set, drop the OLDEST middle turns from what's sent (keeping the
   // system message + the latest turn) until the estimate fits. The saved conversation
@@ -379,7 +518,7 @@ Constellation.compose = (function () {
     return sys ? [sys].concat(body) : body;
   }
 
-  return { MACRO_HINT: MACRO_HINT, lastUserIndex: lastUserIndex, estTokens: estTokens, buildSystem: buildSystem, applySendMacros: applySendMacros, composeUserContent: composeUserContent, toApiMessages: toApiMessages, trimForApi: trimForApi };
+  return { ARTIFACT_LANG: ARTIFACT_LANG, ARTIFACT_NOTE: ARTIFACT_NOTE, artifactFences: artifactFences, collapseArtifacts: collapseArtifacts, splitArtifactFences: splitArtifactFences, artifactTailBlocks: artifactTailBlocks, MACRO_HINT: MACRO_HINT, lastUserIndex: lastUserIndex, estTokens: estTokens, buildSystem: buildSystem, applySendMacros: applySendMacros, composeUserContent: composeUserContent, toApiMessages: toApiMessages, trimForApi: trimForApi };
 })();
 
 // Node-side export for the unit suite (additive — the browser path never touches this).

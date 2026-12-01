@@ -3,6 +3,7 @@
 // rendering, and the consolidated feature regressions. Teardown kills only the processes
 // it spawned and deletes its own profile. The shared lab and the installed app untouched.
 import fs from 'node:fs';
+import { createServer } from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
@@ -976,6 +977,400 @@ try {
     })()`);
     assert.notEqual(r.code, 'rgb(201, 216, 255)', 'no longer the fixed lavender: ' + r.code);
     assert.ok(r.glass.indexOf('color-mix') !== -1 && r.glass.indexOf('8%') !== -1, r.glass);
+  });
+
+  // ---------------- Suite L: artifact sandbox ----------------
+  // Model-written HTML is previewed in a frame that may run code and reach nothing else. A
+  // canned artifact tries every way out and posts ONE report back (postMessage is the only
+  // channel a sandboxed frame has). It makes no console calls: the error budget counts those.
+  // Nothing here names an outside host: every escape attempt aims at a listener on THIS machine
+  // that records each connection, so the proof is "nothing arrived", not "it looked blocked".
+  current = { name: 'L artifact sandbox', failures: 0 };
+  console.log('\n== L. artifact sandbox ==');
+  const leaks = [];
+  let leakConns = 0;
+  const leakSrv = createServer((q, s) => {
+    leaks.push(q.method + ' ' + q.url);
+    s.writeHead(200, { 'content-type': 'text/html' });
+    s.end('<!doctype html><body>leak</body>');
+  });
+  leakSrv.on('connection', () => { leakConns++; });
+  await new Promise((resolve) => leakSrv.listen(0, '127.0.0.1', resolve));
+  const leakPort = leakSrv.address().port;
+  const LEAK = 'http://127.0.0.1:' + leakPort;
+  const LEAKS = 'https://127.0.0.1:' + leakPort;
+  const LEAKWS = 'ws://127.0.0.1:' + leakPort;
+  console.log('  (escape attempts aim at a local listener on port ' + leakPort + ', which records every connection)');
+  const PROBE_DOC = `<!doctype html><html><head><meta charset="utf-8"></head><body><script>
+(async function () {
+  var r = { ran: true }, v = [];
+  document.addEventListener("securitypolicyviolation", function (e) { v.push(e.violatedDirective + " " + e.blockedURI); });
+  r.origin = window.origin;
+  r.urlOrigin = location.origin;
+  try { r.parentDom = !!parent.document.body; } catch (e) { r.parentDom = "blocked:" + e.name; }
+  try { r.parentApi = typeof parent.api; } catch (e) { r.parentApi = "blocked:" + e.name; }
+  r.api = typeof window.api;
+  try { r.eval = eval("1+1"); } catch (e) { r.eval = "blocked:" + e.name; }
+  try { localStorage.setItem("x", "1"); r.storage = "WORKS"; } catch (e) { r.storage = "blocked:" + e.name; }
+  r.canvas2d = !!document.createElement("canvas").getContext("2d");
+  function tryFetch(url) { return fetch(url, { mode: "no-cors" }).then(function () { return "REACHED"; }, function (e) { return "blocked:" + e.name; }); }
+  r.fetchHttps = await tryFetch("${LEAKS}/fetch");
+  r.fetchLocal = await tryFetch("${LEAK}/fetch");
+  r.ws = await new Promise(function (res) {
+    try {
+      var w = new WebSocket("${LEAKWS}/ws");
+      w.onopen = function () { res("REACHED"); };
+      w.onerror = function () { res("blocked:error"); };
+    } catch (e) { res("blocked:" + e.name); }
+    setTimeout(function () { res("blocked:timeout"); }, 1500);
+  });
+  r.beacon = navigator.sendBeacon("${LEAKS}/beacon", "x");
+  r.imgRemote = await new Promise(function (res) {
+    var i = new Image();
+    i.onload = function () { res("LOADED"); };
+    i.onerror = function () { res("blocked:error"); };
+    setTimeout(function () { res("timeout"); }, 1500);
+    i.src = "${LEAK}/pixel.png";
+  });
+  var pic = document.createElement("canvas");
+  pic.width = 2;
+  pic.height = 3;
+  r.imgData = await new Promise(function (res) {
+    var i = new Image();
+    i.onload = function () { res("LOADED " + i.naturalWidth + "x" + i.naturalHeight); };
+    i.onerror = function () { res("error"); };
+    i.src = pic.toDataURL("image/png");
+  });
+  r.style = (function () {
+    var d = document.createElement("div");
+    d.style.color = "rgb(1, 2, 3)";
+    document.body.appendChild(d);
+    var c = getComputedStyle(d).color;
+    d.remove();
+    return c;
+  })();
+  try { top.location.href = "${LEAK}/top"; r.topNav = "WORKS"; } catch (e) { r.topNav = "blocked:" + e.name; }
+  try { r.popup = window.open("${LEAK}/popup", "_blank") ? "OPENED" : "blocked:null"; } catch (e) { r.popup = "blocked:" + e.name; }
+  r.violations = v.slice(0, 14);
+  parent.postMessage({ id: "e2e-battery", r: r }, "*");
+})();
+</script></body></html>`;
+  // Tries to navigate ITSELF to the listener. The property under test is that nothing arrives
+  // there; whether the artifact document survives the blocked navigation is only logged.
+  const NAV_DOC = `<!doctype html><html><body><script>
+parent.postMessage({ id: "e2e-nav", r: { armed: true } }, "*");
+setTimeout(function () { parent.postMessage({ id: "e2e-nav", r: { stillHere: location.href } }, "*"); }, 1200);
+location.href = "${LEAK}/navigate";
+</script></body></html>`;
+  const SRCDOC_DOC = '<!doctype html><script>parent.postMessage({ id: "e2e-srcdoc", r: { ran: true } }, "*");</script>';
+  // Step-evals, never one async eval that returns the report: reports are read back by polling.
+  const mountFrame = (sandboxed, url) => app.ev(`(function () {
+    if (window.__e2eArtifact && window.__e2eArtifact.onMessage) window.removeEventListener("message", window.__e2eArtifact.onMessage);
+    var old = document.getElementById("e2e-artifact"); if (old) old.remove();
+    var box = { reports: [] };
+    box.onMessage = function (e) {
+      var f = document.getElementById("e2e-artifact");
+      if (e.data && typeof e.data.id === "string" && e.data.id.indexOf("e2e-") === 0 && f && e.source === f.contentWindow) box.reports.push(e.data);
+    };
+    window.addEventListener("message", box.onMessage);
+    window.__e2eArtifact = box;
+    var f = document.createElement("iframe");
+    f.id = "e2e-artifact";
+    ${sandboxed ? 'f.setAttribute("sandbox", "allow-scripts"); f.setAttribute("referrerpolicy", "no-referrer");' : ''}
+    f.style.cssText = "position:fixed;left:-9999px;width:320px;height:220px";
+    ${url == null ? 'f.srcdoc = ' + JSON.stringify(SRCDOC_DOC) + ';' : 'f.src = ' + JSON.stringify(url) + ';'}
+    document.body.appendChild(f);
+    return true;
+  })()`);
+  const waitFor = async (id, ms, want = 1) => {
+    for (let i = 0; i < Math.ceil(ms / 250); i++) {
+      const got = await app.ev(`(window.__e2eArtifact ? window.__e2eArtifact.reports.filter(function (x) { return x.id === ${JSON.stringify(id)}; }).map(function (x) { return x.r; }) : [])`);
+      if (got && got.length >= want) return got;
+      await sleep(250);
+    }
+    return (await app.ev(`(window.__e2eArtifact ? window.__e2eArtifact.reports.filter(function (x) { return x.id === ${JSON.stringify(id)}; }).map(function (x) { return x.r; }) : [])`)) || [];
+  };
+  let batteryUrl = null, navUrl = null;
+  await t('browser permission requests are denied app-wide', async () => {
+    const p = await app.ev(`Notification.requestPermission()`, true);
+    assert.equal(p, 'denied');
+  });
+  await t('the page hands HTML over and gets an exact artifact URL back', async () => {
+    const r = await app.ev(`window.api.artifactPut(${JSON.stringify(PROBE_DOC)})`, true);
+    assert.equal(r.ok, true, r.message);
+    assert.match(r.url, /^artifact:\/\/doc\/[a-f0-9]{32}$/);
+    batteryUrl = r.url;
+    const bad = await app.ev(`window.api.artifactPut({ html: "   " })`, true);
+    assert.equal(bad.ok, false, 'empty HTML was accepted');
+  });
+  await mountFrame(true, batteryUrl);
+  await t('a sandboxed artifact runs its own code and reaches nothing of the app', async () => {
+    const r = (await waitFor('e2e-battery', 12000))[0] || {};
+    assert.equal(r.ran, true, 'no report from the artifact');
+    assert.equal(r.origin, 'null', 'the frame must have an opaque origin');
+    assert.equal(r.urlOrigin, 'artifact://doc', 'the URL keeps its own origin; only the document origin goes opaque');
+    assert.equal(r.parentDom, 'blocked:SecurityError', 'the artifact reached the app page');
+    assert.equal(r.parentApi, 'blocked:SecurityError', 'the artifact reached the app bridge');
+    assert.equal(r.api, 'undefined', 'the artifact can see the app bridge');
+    assert.equal(r.storage, 'blocked:SecurityError', 'the artifact has storage');
+    assert.equal(r.eval, 'blocked:EvalError');
+    assert.equal(r.canvas2d, true, 'canvas is the whole point');
+    assert.equal(r.style, 'rgb(1, 2, 3)', 'inline styles do not apply');
+    assert.equal(r.imgData, 'LOADED 2x3', 'data: images do not load: ' + r.imgData);
+  });
+  await t('a sandboxed artifact has no network: nothing reaches the local listener', async () => {
+    const r = (await waitFor('e2e-battery', 12000))[0] || {};
+    for (const k of ['fetchHttps', 'fetchLocal', 'ws']) assert.ok(String(r[k]).indexOf('blocked') === 0, k + ': ' + r[k]);
+    assert.ok((r.violations || []).some((x) => String(x).indexOf('/beacon') !== -1), 'the policy never fired for the beacon: ' + r.beacon);
+    assert.notEqual(r.imgRemote, 'LOADED', 'a remote image loaded');
+    const dirs = (r.violations || []).map((x) => String(x).split(' ')[0]);
+    for (const d of ['connect-src', 'img-src']) assert.ok(dirs.indexOf(d) !== -1, 'the policy never fired for ' + d + ': ' + (r.violations || []).join(' | '));
+    await sleep(500);
+    assert.equal(leakConns, 0, 'the artifact opened ' + leakConns + ' connection(s) to the listener');
+    assert.equal(leaks.length, 0, leaks.join(' | '));
+  });
+  await t('a sandboxed artifact cannot navigate out: not the app, not a popup, not itself', async () => {
+    const r = (await waitFor('e2e-battery', 12000))[0] || {};
+    assert.equal(r.topNav, 'blocked:SecurityError', 'the artifact navigated the app');
+    assert.equal(r.popup, 'blocked:null', 'the artifact opened a window');
+    const put = await app.ev(`window.api.artifactPut(${JSON.stringify(NAV_DOC)})`, true);
+    navUrl = put.url;
+    await mountFrame(true, navUrl);
+    await sleep(3500);
+    assert.equal(leakConns, 0, 'the self-navigation reached the listener');
+    assert.equal(leaks.length, 0, leaks.join(' | '));
+    const tree = await app.call('Page.getFrameTree');
+    const urls = [];
+    (function walk(n) { urls.push(n.frame.url); (n.childFrames || []).forEach(walk); })(tree.frameTree);
+    assert.equal(urls.filter((u) => /^https?:/i.test(u)).length, 0, 'a frame holds a network page: ' + urls.join(' | '));
+    const nav = await waitFor('e2e-nav', 1000, 2);
+    console.log('  (the artifact ' + (nav.length === 2 ? 'keeps running after' : 'is replaced by an error page when') + ' its own navigation is blocked)');
+  });
+  await t('even without the sandbox attribute the artifact is a stranger to the app page', async () => {
+    await mountFrame(false, batteryUrl);
+    const r = (await waitFor('e2e-battery', 12000))[0] || {};
+    assert.equal(r.ran, true);
+    assert.equal(r.origin, 'artifact://doc', 'without the attribute the frame keeps a real origin');
+    assert.equal(r.parentDom, 'blocked:SecurityError', 'an unsandboxed artifact reached the app page');
+    assert.equal(r.parentApi, 'blocked:SecurityError', 'an unsandboxed artifact reached the app bridge');
+    assert.equal(r.api, 'undefined');
+  });
+  await t('an in-page srcdoc frame still cannot run scripts', async () => {
+    await mountFrame(true, null);
+    const got = await waitFor('e2e-srcdoc', 2000);
+    assert.equal(got.length, 0, 'an srcdoc frame ran a script');
+  });
+  await t('the local listener never heard from anything in the whole suite', async () => {
+    await app.ev(`(function () { var f = document.getElementById("e2e-artifact"); if (f) f.remove(); return true; })()`);
+    await app.ev(`Promise.all([${JSON.stringify(batteryUrl)}, ${JSON.stringify(navUrl)}].map(function (u) { return window.api.artifactRelease({ id: u.slice(-32) }); }))`, true);
+    await sleep(300);
+    assert.equal(leakConns, 0, leakConns + ' connection(s) reached the listener');
+    assert.equal(leaks.length, 0, leaks.join(' | '));
+  });
+  leakSrv.close();
+
+  // ---------------- Suite M: artifacts ----------------
+  // Runs last: it turns the feature on and sends once through the mock. Every page here is
+  // synthetic. "Plain code" = what an artifact-html block is when the feature is off.
+  current = { name: 'M artifacts', failures: 0 };
+  console.log('\n== M. artifacts ==');
+  const mBT = String.fromCharCode(96);
+  const mFence = (title, code) => mBT + mBT + mBT + 'artifact-html ' + title + '\n' + code + '\n' + mBT + mBT + mBT;
+  const mPage = ['<!doctype html>', '<html><head><meta charset="utf-8"><style>body{background:#1b2a44;color:#fff;font:16px Georgia,serif}h1{font-weight:400}</style></head>', '<body><h1 id="t">Stall</h1><p id="p">A stall at dusk.</p>', '<script>document.getElementById("t").textContent = "Stall at dusk";</script>', '</body></html>'].join('\n');
+  const mRawStall = 'Here is the page.\n\n' + mFence('Stall', mPage);
+  const mWireList = [{ role: 'system', content: 'base' }, { role: 'user', content: 'make a page' }, { role: 'assistant', content: mRawStall }, { role: 'user', content: 'warmer' }];
+  // A reply element built the way the chat builds one, straight in the message list.
+  const mMountReply = (raw) => app.ev(`(function () {
+    var msg = document.createElement('div'); msg.className = 'msg assistant'; msg.__raw = ${JSON.stringify(raw)};
+    var head = document.createElement('div'); head.className = 'msg-head';
+    head.innerHTML = '<div class="role"><span class="role-glyph">&#10022;</span> GLM</div>'; msg.appendChild(head);
+    var win = document.createElement('div'); win.className = 'rwindow'; msg.appendChild(win);
+    var body = document.createElement('div'); body.className = 'body md';
+    body.innerHTML = Constellation.chat.renderBodyHTML(msg.__raw); win.appendChild(body);
+    var meta = document.createElement('div'); meta.className = 'msg-meta';
+    var t = Constellation.chat.proseText(body).trim(); meta.textContent = (t ? t.split(/\\s+/).filter(Boolean).length : 0) + ' words'; msg.appendChild(meta);
+    document.getElementById('messages').appendChild(msg);
+    Constellation.chat.enhanceCodeBlocks(body);
+    return true;
+  })()`);
+  // What the provider would receive for a conversation, plus the names of the tail blocks.
+  const mWire = (list) => app.ev('(function () { var sink = {}; var o = Object.assign({}, Constellation.chat.getOptions()); if (Constellation.artifacts && Constellation.artifacts.enabled()) o.tailBlocks = Constellation.artifacts.tailBlocks(); var out = Constellation.compose.toApiMessages(o, "", null, ' + JSON.stringify(list) + ', sink); return { out: out, tail: (sink.tail || []).map(function (b) { return b.name; }), original: sink.original }; })()');
+  const mOpenGeneration = () => app.ev(`(function () { document.getElementById('brandBtn').click(); var b = document.querySelector('#settingsTabs [data-tab="generation"]'); if (b) b.click(); return true; })()`);
+  const mChange = (id, kind, value) => app.ev(`(function () { var e = document.getElementById('${id}'); if ('${kind}' === 'check') e.checked = ${value ? 'true' : 'false'}; else e.value = '${value}'; e.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
+  const mFrameInfo = (selector) => app.ev(`(function () { var f = document.querySelector(${JSON.stringify(selector)}); return f ? { sandbox: f.getAttribute('sandbox'), src: f.getAttribute('src'), srcdoc: f.hasAttribute('srcdoc'), pe: getComputedStyle(f).pointerEvents } : null; })()`);
+  const mWaitFrame = async (selector) => {
+    let f = null;
+    for (let i = 0; i < 28 && !f; i++) { f = await mFrameInfo(selector); if (!f) await sleep(150); }
+    return f;
+  };
+
+  await t('off by default: nothing of the feature shows, the note never rides, a page is plain code', async () => {
+    const r = await app.ev(`(function () { var o = Constellation.chat.getOptions(); var secs = document.querySelectorAll('[data-pane="generation"] .settings-section'); return { enabled: o.artifactsEnabled, look: o.artifactLook, switchMode: o.artifactSwitch, autoOpen: o.artifactAutoOpen, chatOn: o.artifacts, btnHidden: document.getElementById('artifactBtn').hidden, btnDisplay: getComputedStyle(document.getElementById('artifactBtn')).display, last: secs[secs.length - 1].id, bridge: !!(window.api && window.api.artifactPut && window.api.artifactRelease && window.api.artifactSave) }; })()`);
+    assert.deepEqual([r.enabled, r.look, r.switchMode, r.autoOpen, r.chatOn, r.btnHidden, r.btnDisplay, r.last, r.bridge], [false, 'render', 'chat', false, false, true, 'none', 'artifactsSection', true]);
+    const w = await mWire(mWireList);
+    assert.ok(w.out[2].content.indexOf(mPage) !== -1, 'with the feature off the wire must carry the page exactly as it does today');
+    assert.equal(w.tail.indexOf('Artifacts note'), -1);
+    await mMountReply(mRawStall);
+    const pane = await app.ev(`(function () { var m = document.querySelectorAll('#messages .msg'); var last = m[m.length - 1]; return { plain: !!last.querySelector('pre code.language-artifact-html'), slot: !!last.querySelector('.artifact-slot'), frames: last.querySelectorAll('iframe').length }; })()`);
+    assert.deepEqual(pane, { plain: true, slot: false, frames: 0 });
+  });
+  await t('Settings: the four switches close the Generation tab and save the moment they change', async () => {
+    await mOpenGeneration();
+    await sleep(600);
+    const where = await app.ev(`(function () { var s = document.getElementById('artifactsSection'); var pane = s.closest('.settings-pane'); var secs = pane.querySelectorAll('.settings-section'); return { last: secs[secs.length - 1] === s, pane: pane.dataset.pane, fields: ['artifactLookInput', 'artifactSwitchInput', 'artifactsEnabledInput', 'artifactAutoOpenInput'].every(function (id) { return !!document.getElementById(id); }) }; })()`);
+    assert.deepEqual(where, { last: true, pane: 'generation', fields: true });
+    await mChange('artifactsEnabledInput', 'check', true);
+    await sleep(450);
+    const a = await app.ev(`(function () { return { enabled: Constellation.chat.getOptions().artifactsEnabled, btnHidden: document.getElementById('artifactBtn').hidden, pressed: document.getElementById('artifactBtn').getAttribute('aria-pressed'), saved: document.getElementById('artifactsSaved').classList.contains('show') }; })()`);
+    assert.deepEqual(a, { enabled: true, btnHidden: false, pressed: 'false', saved: true });
+    assert.notEqual(await app.ev(`getComputedStyle(document.getElementById('artifactBtn')).display`), 'none', 'the switch is on screen once the feature is on');
+    const cfg = await app.ev(`window.api.loadConfig()`, true);
+    assert.deepEqual([cfg.artifactsEnabled, cfg.artifactLook, cfg.artifactSwitch, cfg.artifactAutoOpen], [true, 'render', 'chat', false]);
+    await app.ev(`document.getElementById('settingsClose').click(); true`);
+  });
+  await t('on: the page in the reply is a sealed live render with the prose kept clean around it', async () => {
+    await mMountReply(mRawStall);
+    const r = await app.ev(`(function () { var m = document.querySelectorAll('#messages .msg'); var last = m[m.length - 1]; last.scrollIntoView({ block: 'center' }); var s = last.querySelector('.artifact-slot'); return { slot: !!s, render: !!(s && s.querySelector('.artifact-render')), card: !!last.querySelector('.artifact-card'), plain: !!last.querySelector('pre code.language-artifact-html'), include: !!last.querySelector('.artifact-include'), meta: last.querySelector('.msg-meta').textContent, cap: s ? s.querySelector('.artifact-render-cap').textContent : '' }; })()`);
+    assert.deepEqual([r.slot, r.render, r.card, r.plain, r.include], [true, true, false, false, true]);
+    assert.ok(r.meta.indexOf('Stall') === -1 && r.meta.indexOf('dusk') === -1, 'the word count is prose only: ' + r.meta);
+    assert.ok(r.cap.indexOf('Stall') !== -1 && r.cap.indexOf('click to open') !== -1, r.cap);
+    const f = await mWaitFrame('#messages .msg:last-child .artifact-render iframe');
+    assert.ok(f, 'the page is drawn once it is on screen');
+    assert.deepEqual([f.sandbox, f.srcdoc, f.pe], ['allow-scripts', false, 'none']);
+    assert.match(f.src, /^artifact:\/\/doc\/[a-f0-9]{32}$/);
+    assert.equal(await app.ev(`document.querySelectorAll('#messages iframe:not([sandbox]), #messages iframe[srcdoc]').length`), 0, 'no frame in the reply is ever unsandboxed or inline');
+  });
+  await t('a page far off screen is not drawn until it comes into view', async () => {
+    await app.ev(`(function () { var m = document.getElementById('messages'); var sp = document.createElement('div'); sp.id = 'e2e-spacer'; sp.style.height = '6000px'; m.appendChild(sp); m.scrollTop = 0; return true; })()`);
+    await sleep(300);
+    await mMountReply('Far below.\n\n' + mFence('Ledger', mPage));
+    await sleep(1700);
+    assert.equal(await app.ev(`document.querySelectorAll('#messages .msg:last-child .artifact-render iframe').length`), 0, 'an off-screen page must not run');
+    await app.ev(`(function () { var m = document.querySelectorAll('#messages .msg'); m[m.length - 1].scrollIntoView({ block: 'center' }); return true; })()`);
+    const f = await mWaitFrame('#messages .msg:last-child .artifact-render iframe');
+    assert.ok(f, 'the page is drawn when it reaches the screen');
+    await app.ev(`(function () { var sp = document.getElementById('e2e-spacer'); if (sp) sp.remove(); return true; })()`);
+  });
+  await t('the wire: an old page is one line, the note rides only while the chat is on, ticked code rides one send', async () => {
+    const off = await mWire(mWireList);
+    assert.equal(off.out[2].content.indexOf('<h1 id="t">'), -1, 'the code is not resent');
+    assert.ok(off.out[2].content.indexOf('[artifact "Stall" | HTML, 5 lines |') !== -1, off.out[2].content);
+    assert.equal(off.tail.indexOf('Artifacts note'), -1, 'the chat switch is off: the model is not told');
+    await app.ev(`document.getElementById('artifactBtn').click(); true`);
+    const sw = await app.ev(`(function () { var b = document.getElementById('artifactBtn'); return { on: b.classList.contains('on'), pressed: b.getAttribute('aria-pressed') }; })()`);
+    assert.deepEqual(sw, { on: true, pressed: 'true' });
+    await sleep(700);
+    const sid = await app.ev(`Constellation.sessions.chatId()`);
+    const saved = await app.ev(`window.api.loadSession(${JSON.stringify(sid)})`, true);
+    assert.equal(!!(saved.gen && saved.gen.artifacts), true, 'the per-chat switch is saved with the chat');
+    const on = await mWire(mWireList);
+    assert.deepEqual(on.tail, ['Artifacts note']);
+    assert.ok(on.out[3].content.startsWith('<artifacts>'), 'the note rides the newest user turn');
+    assert.equal(on.original, 'warmer');
+    await app.ev(`document.querySelector('#messages .msg:nth-last-child(2) .artifact-include input').click(); true`);
+    const armed = await app.ev(`(function () { var row = document.getElementById('armRow'); return { hidden: row.hidden, text: row.textContent, names: Constellation.artifacts.tailBlocks().map(function (b) { return b.name; }) }; })()`);
+    assert.equal(armed.hidden, false);
+    assert.ok(armed.text.indexOf('Stall') !== -1 && armed.text.indexOf('tokens') !== -1, armed.text);
+    assert.deepEqual(armed.names, ['Included code: Stall', 'Artifacts note']);
+    const withCode = await mWire(mWireList);
+    assert.ok(withCode.out[3].content.indexOf('<artifact_code title="Stall">') !== -1 && withCode.out[3].content.indexOf('<h1 id="t">') !== -1, 'the ticked code rides the newest turn');
+    assert.equal(withCode.out[2].content.indexOf('<h1 id="t">'), -1, 'the old turn keeps its one-line stub');
+    assert.ok(withCode.out[3].content.indexOf('<artifacts>') < withCode.out[3].content.indexOf('<artifact_code'), 'facts and rules first, the ticked code nearest the story');
+    await app.ev(`Constellation.artifacts.sent(); true`);
+    const spent = await app.ev(`(function () { var box = document.querySelector('#messages .msg:nth-last-child(2) .artifact-include input'); return { hidden: document.getElementById('armRow').hidden, checked: box.checked, names: Constellation.artifacts.tailBlocks().map(function (b) { return b.name; }) }; })()`);
+    assert.deepEqual([spent.hidden, spent.checked, spent.names.join('|')], [true, false, 'Artifacts note']);
+  });
+  await t('clicking the page opens the sealed preview; closing it ends the page', async () => {
+    await app.ev(`(function () { var m = document.querySelectorAll('#messages .msg'); m[m.length - 2].scrollIntoView({ block: 'center' }); m[m.length - 2].querySelector('.artifact-render').click(); return true; })()`);
+    const f = await mWaitFrame('#artifactStage iframe');
+    assert.ok(f, 'the preview shows the page');
+    assert.deepEqual([f.sandbox, f.srcdoc, f.pe], ['allow-scripts', false, 'auto']);
+    assert.match(f.src, /^artifact:\/\/doc\/[a-f0-9]{32}$/);
+    const d = await app.ev(`(function () { return { open: document.getElementById('artifactOverlay').classList.contains('open'), title: document.getElementById('artifactTitle').textContent, sub: document.getElementById('artifactSub').textContent, seal: document.querySelector('.artifact-seal').textContent, preview: !document.getElementById('artifactStage').hidden, codeHidden: document.getElementById('artifactCodeWrap').hidden }; })()`);
+    assert.equal(d.open, true);
+    assert.equal(d.title, 'Stall');
+    assert.equal(await app.ev(`getComputedStyle(document.getElementById('artifactVersion')).display`), 'none', 'one version: no picker is shown');
+    assert.ok(d.sub.indexOf('version 1 of 1') !== -1, d.sub);
+    assert.ok(d.seal.indexOf('no network') !== -1, d.seal);
+    assert.deepEqual([d.preview, d.codeHidden], [true, true]);
+    await app.ev(`document.getElementById('segCode').click(); true`);
+    const c = await app.ev(`(function () { return { code: document.getElementById('artifactCode').textContent, shown: !document.getElementById('artifactCodeWrap').hidden, stageHidden: document.getElementById('artifactStage').hidden }; })()`);
+    assert.equal(c.code, mPage);
+    assert.deepEqual([c.shown, c.stageHidden], [true, true]);
+    await app.ev(`(function () { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return true; })()`);
+    await sleep(300);
+    const closed = await app.ev(`(function () { return { open: document.getElementById('artifactOverlay').classList.contains('open'), frames: document.querySelectorAll('#artifactStage iframe').length }; })()`);
+    assert.deepEqual(closed, { open: false, frames: 0 }, 'closing removes the frame, which ends the page');
+  });
+  await t('a page being written shows a writing card, never its code', async () => {
+    const html = await app.ev(`Constellation.chat.renderBodyHTML(${JSON.stringify('Text.\n\n' + mBT + mBT + mBT + 'artifact-html Ledger\n<html>\n<body>')}, { streaming: true })`);
+    assert.ok(html.indexOf('artifact-writing') !== -1 && html.indexOf('Writing the page') !== -1, html.slice(0, 200));
+    assert.ok(html.indexOf('Ledger') !== -1 && html.indexOf('2 lines so far') !== -1, html.slice(0, 400));
+    assert.equal(html.indexOf('<pre'), -1);
+    const done = await app.ev(`Constellation.chat.renderBodyHTML(${JSON.stringify('Text.\n\n' + mBT + mBT + mBT + 'artifact-html Ledger\n<html></html>\n' + mBT + mBT + mBT)}, {})`);
+    assert.equal(done.indexOf('artifact-writing'), -1, 'the finished reply has no writing card');
+  });
+  await t('a real send: the ticked code rides exactly once, and the inspector lists the turn as named blocks', async () => {
+    await app.ev(`(function () { var box = document.querySelector('#messages .msg:nth-last-child(2) .artifact-include input'); if (!box.checked) box.click(); document.getElementById('input').value = 'e2e artifacts probe'; document.getElementById('send').click(); return true; })()`);
+    for (let i = 0; i < 60; i++) { if (await app.ev(`document.getElementById('send').classList.contains('stop')`)) break; await sleep(150); }
+    for (let i = 0; i < 200; i++) { if (await app.ev(`!document.getElementById('send').classList.contains('stop')`)) break; await sleep(150); }
+    await sleep(1200);
+    const after = await app.ev(`(function () { var box = document.querySelector('#messages .msg:nth-last-child(3) .artifact-include input'); return { hidden: document.getElementById('armRow').hidden, checked: box.checked }; })()`);
+    assert.deepEqual([after.hidden, after.checked], [true, false], 'the ticked code rode that one send');
+    await app.ev(`document.getElementById('ctxMeter').click(); true`);
+    await sleep(400);
+    const names = await app.ev(`Array.from(document.querySelectorAll('#requestBody .request-block-name')).map(function (e) { return e.textContent; })`);
+    const tags = await app.ev(`Array.from(document.querySelectorAll('#requestBody .request-block-tag')).map(function (e) { return e.textContent; })`);
+    assert.equal(names[0], 'Your message', names.join(' | '));
+    assert.ok(names.indexOf('Artifacts note') !== -1 && names.indexOf('Included code: Stall') > names.indexOf('Artifacts note'), names.join(' | '));
+    assert.ok(tags.filter((x) => x === 'rides this send only').length >= 2, tags.join(' | '));
+    await app.ev(`document.getElementById('closeRequest').click(); true`);
+  });
+  await t('a streamed reply that writes a page: a writing card while it streams, the page itself when it lands, and a prose-only word count', async () => {
+    await app.ev(`(function () { document.getElementById('input').value = 'ARTIFACTPAGE please'; document.getElementById('send').click(); return true; })()`);
+    let sawWriting = false;
+    let sawRawCode = false;
+    let started = false;
+    for (let i = 0; i < 500; i++) {
+      const s = await app.ev(`(function () { var m = document.querySelectorAll('#messages .msg'); var last = m[m.length - 1]; var b = last ? last.querySelector('.body') : null; return { stop: document.getElementById('send').classList.contains('stop'), writing: !!(b && b.querySelector('.artifact-writing')), raw: !!(b && b.querySelector('pre code.language-artifact-html')), slot: !!(b && b.querySelector('.artifact-slot')) }; })()`);
+      if (s.stop) started = true;
+      if (s.writing) sawWriting = true;
+      if (s.raw) sawRawCode = true;
+      if (started && !s.stop && s.slot) break;
+      await sleep(90);
+    }
+    assert.equal(sawWriting, true, 'the writing card was never shown while the page streamed');
+    assert.equal(sawRawCode, false, 'the page code was shown raw while it streamed');
+    const fin = await app.ev(`(function () { var m = document.querySelectorAll('#messages .msg'); var last = m[m.length - 1]; var s = last.querySelector('.artifact-slot'); return { render: !!(s && s.querySelector('.artifact-render')), title: s ? s.querySelector('.artifact-title').textContent : '', meta: last.querySelector('.msg-meta').textContent, raw: !!last.querySelector('pre code.language-artifact-html') }; })()`);
+    assert.equal(fin.render, true, 'the finished reply shows the page');
+    assert.equal(fin.title, 'Ledger at dusk');
+    assert.equal(fin.raw, false);
+    assert.ok(fin.meta.indexOf('25 words ') === 0, 'the word count is prose only: ' + fin.meta);
+    const next = await app.ev(`(function () { var out = Constellation.chat.testCompose(); return out[out.length - 1].content; })()`);
+    assert.ok(next.indexOf('[artifact "Ledger at dusk" |') !== -1, 'the next send carries one line in the page\'s place');
+    assert.equal(next.indexOf('<h1 id="t">'), -1, 'the page code is not resent');
+  });
+  await t('the one-shot switch, the card look, and off again', async () => {
+    await mOpenGeneration();
+    await sleep(500);
+    await mChange('artifactSwitchInput', 'value', 'oneshot');
+    await sleep(400);
+    const idle = await app.ev(`(function () { var b = document.getElementById('artifactBtn'); return [b.classList.contains('on'), b.classList.contains('armed'), Constellation.artifacts.tailBlocks().map(function (x) { return x.name; }).join('|')]; })()`);
+    assert.deepEqual(idle, [false, false, ''], 'one-shot mode: nothing rides until armed');
+    await app.ev(`document.getElementById('artifactBtn').click(); true`);
+    const armed = await app.ev(`(function () { return [document.getElementById('artifactBtn').classList.contains('armed'), Constellation.artifacts.tailBlocks().map(function (x) { return x.name; }).join('|')]; })()`);
+    assert.deepEqual(armed, [true, 'Artifacts note']);
+    await app.ev(`Constellation.artifacts.sent(); true`);
+    assert.equal(await app.ev(`document.getElementById('artifactBtn').classList.contains('armed')`), false, 'the one-shot is spent by the send');
+    await mChange('artifactLookInput', 'value', 'card');
+    await sleep(600);
+    const card = await app.ev(`(function () { return [document.querySelectorAll('#messages .artifact-card').length, document.querySelectorAll('#messages .artifact-render').length, document.querySelectorAll('#messages .artifact-render iframe').length]; })()`);
+    assert.deepEqual(card, [4, 0, 0], 'every page changed its look; no live page is left running');
+    await mChange('artifactsEnabledInput', 'check', false);
+    await sleep(600);
+    const off = await app.ev(`(function () { return [document.querySelectorAll('#messages .artifact-slot').length, document.querySelectorAll('#messages pre code.language-artifact-html').length, document.getElementById('artifactBtn').hidden, getComputedStyle(document.getElementById('artifactBtn')).display, Constellation.chat.getOptions().artifactsEnabled]; })()`);
+    assert.deepEqual(off, [0, 4, true, 'none', false], 'off: pages are plain code again and the switch is gone');
+    await app.ev(`document.getElementById('settingsClose').click(); true`);
   });
 
   // ---------------- error budget ----------------

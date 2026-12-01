@@ -1,0 +1,292 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Constellation &mdash; Artifacts, a mock-up</title>
+<!-- Standalone demo, NOT part of the app. It links the app's REAL stylesheets so the type, the
+     colors and the glass match what ships. Every rule below (and in the script) is PROPOSED new
+     CSS for Phase 1; the app's own files are untouched. -->
+<link rel="stylesheet" href="../../src/styles/theme.css" />
+<link rel="stylesheet" href="../../src/styles/app.css" />
+<style id="demo-css">
+  /* ---------- demo scaffolding (not part of the app) ---------- */
+  .demo-bar { position: fixed; top: 60px; right: 18px; z-index: 40;   /* below the app's overlays (50): an open panel covers it */ width: 262px; padding: 12px 14px; border: 1px dashed var(--accent-40); border-radius: 12px; background: rgba(6, 8, 14, 0.94); font: 13px/1.5 var(--font-ui); color: var(--text-dim); }
+  .demo-bar h3 { margin: 0 0 6px; font-size: 10.5px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--text-faint); font-weight: 600; }
+  .demo-bar label { display: flex; gap: 8px; align-items: center; margin: 3px 0; cursor: pointer; color: var(--text); font-size: 12.5px; }
+  .demo-bar .demo-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 9px; }
+  .demo-bar .btn { font-size: 12px; padding: 4px 10px; }
+  .demo-toast { position: fixed; left: 50%; bottom: 128px; transform: translateX(-50%); z-index: 90; padding: 9px 16px; border-radius: 10px; border: 1px solid var(--panel-border); background: var(--modal-bg); color: var(--text); font: 13px var(--font-ui); animation: demo-fade 3.4s ease forwards; }
+  @keyframes demo-fade { 0% { opacity: 0; } 8% { opacity: 1; } 82% { opacity: 1; } 100% { opacity: 0; } }
+
+  /* ---------- the artifact card inside a reply ---------- */
+  .artifact-card { margin: 14px 0 4px; border: 1px solid var(--panel-border); border-radius: 10px; background: var(--accent-04); overflow: hidden; font-family: var(--font-ui); }
+  .artifact-row { display: flex; align-items: center; gap: 12px; padding: 11px 12px 11px 14px; }
+  .artifact-glyph { flex: none; width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; border: 1px solid var(--accent-25); color: var(--accent); background: var(--accent-08); }
+  .artifact-glyph svg { width: 16px; height: 16px; }
+  .artifact-main { flex: 1; min-width: 0; }
+  .artifact-title { font-size: 15px; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .artifact-meta { font-size: 12px; color: var(--text-faint); margin-top: 2px; }
+  .artifact-btns { display: flex; gap: 6px; flex: none; }
+  .artifact-btn { font: 500 13px var(--font-ui); padding: 5px 13px; border-radius: 8px; border: 1px solid var(--panel-border); background: transparent; color: var(--text); cursor: pointer; transition: border-color .15s, background .15s, color .15s; }
+  .artifact-btn:hover { border-color: var(--accent-55); color: var(--accent); }
+  .artifact-btn.primary { border-color: var(--accent-40); color: var(--accent); }
+  .artifact-btn.primary:hover { background: var(--accent-12); }
+  .artifact-include { display: flex; align-items: center; gap: 9px; padding: 8px 14px; border-top: 1px solid var(--panel-border); font-size: 12.5px; color: var(--text-dim); cursor: pointer; transition: background .15s, color .15s; }
+  .artifact-include:hover { color: var(--text); background: var(--accent-04); }
+  .artifact-include.on { color: var(--text); background: var(--accent-08); }
+  .artifact-include input { appearance: none; -webkit-appearance: none; width: 15px; height: 15px; margin: 0; border: 1px solid var(--text-faint); border-radius: 4px; background: transparent; display: grid; place-items: center; cursor: pointer; flex: none; }
+  .artifact-include input:checked { border-color: var(--accent); background: var(--accent-25); }
+  .artifact-include input:checked::after { content: ''; width: 8px; height: 4.5px; border-left: 1.5px solid var(--text); border-bottom: 1.5px solid var(--text); transform: translateY(-1px) rotate(-45deg); }
+  .artifact-tokens { font-style: normal; color: var(--text-faint); margin-left: auto; }
+  .artifact-include.on .artifact-tokens { color: var(--accent); }
+  /* while the model is still writing the page: no buttons, a quiet sweep, a live line count */
+  .artifact-progress { height: 2px; background: var(--accent-16); position: relative; overflow: hidden; }
+  .artifact-progress::after { content: ''; position: absolute; top: 0; bottom: 0; width: 38%; background: linear-gradient(90deg, transparent, var(--accent), transparent); animation: artifact-sweep 1.6s linear infinite; }
+  @keyframes artifact-sweep { from { transform: translateX(-100%); } to { transform: translateX(300%); } }
+  .artifact-card.writing .artifact-glyph, .artifact-render.writing .artifact-glyph { color: var(--text-dim); border-color: var(--panel-border); background: transparent; }
+
+  /* ---------- the live render (default look): the page itself, inside the reply ---------- */
+  .artifact-render { position: relative; display: block; width: 100%; margin: 14px 0 0; padding: 0; border: 1px solid var(--panel-border); border-radius: 10px; background: #000; overflow: hidden; cursor: zoom-in; text-align: left; color: var(--text); font-family: var(--font-ui); transition: border-color .2s, box-shadow .2s; }
+  .artifact-render:hover, .artifact-render:focus-visible { border-color: var(--accent-40); box-shadow: 0 0 0 1px var(--accent-16), 0 14px 34px -20px var(--accent-55); outline: none; }
+  .artifact-render-cap { display: flex; align-items: center; gap: 9px; height: 34px; padding: 0 10px 0 12px; border-bottom: 1px solid var(--panel-border); background: rgba(8, 11, 20, 0.88); font: 12px var(--font-ui); color: var(--text-dim); }
+  .artifact-render-cap .artifact-glyph { width: 20px; height: 20px; border-radius: 5px; }
+  .artifact-render-cap .artifact-glyph svg { width: 12px; height: 12px; }
+  .artifact-render-cap b { font-weight: 500; font-size: 13px; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .artifact-render-cap .artifact-meta { margin: 0 0 0 auto; font-size: 11.5px; white-space: nowrap; }
+  .artifact-render-view { position: relative; height: 320px; background: #000; }
+  .artifact-render-view iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; display: block; pointer-events: none; }   /* a look, not a handle: the click opens the page */
+  .artifact-render-fade { position: absolute; left: 0; right: 0; bottom: 0; height: 46px; background: linear-gradient(180deg, transparent, rgba(0, 0, 0, 0.66)); pointer-events: none; }
+  .artifact-render.snug .artifact-render-fade { display: none; }
+  .artifact-render-hint { position: absolute; left: 50%; bottom: 15px; transform: translate(-50%, 6px); display: inline-flex; align-items: center; gap: 6px; padding: 5px 14px 5px 11px; border-radius: 999px; border: 1px solid var(--accent-40); background: rgba(8, 11, 20, 0.92); color: var(--accent); font: 500 12.5px var(--font-ui); white-space: nowrap; opacity: 0; transition: opacity .18s, transform .18s; pointer-events: none; }
+  .artifact-render-hint svg { width: 13px; height: 13px; }
+  .artifact-render:hover .artifact-render-hint, .artifact-render:focus-visible .artifact-render-hint { opacity: 1; transform: translate(-50%, 0); }
+  .artifact-render.writing { cursor: default; margin-bottom: 4px; }
+  .artifact-render.writing:hover { border-color: var(--panel-border); box-shadow: none; }
+  .artifact-render.writing .artifact-render-view { height: 112px; }
+  .artifact-writing-note { position: absolute; inset: 0; display: grid; place-items: center; padding: 0 18px; text-align: center; font: 13px var(--font-ui); color: var(--text-dim); }
+  .artifact-render .artifact-progress { position: absolute; left: 0; right: 0; bottom: 0; }
+  .artifact-include.standalone { border: 1px solid var(--panel-border); border-top: 0; border-radius: 0 0 10px 10px; background: var(--accent-04); }
+
+  /* ---------- the switch at the prompt box, and what the next send will carry ---------- */
+  .art-switch { flex: none; display: inline-flex; align-items: center; gap: 7px; height: 34px; padding: 0 11px; border-radius: 9px; border: 1px solid var(--panel-border); background: transparent; color: var(--text-faint); font: 500 12.5px var(--font-ui); cursor: pointer; transition: color .15s, border-color .15s, background .15s; }
+  .art-switch:hover { color: var(--text); border-color: var(--accent-40); }
+  .art-switch[hidden] { display: none; }
+  .art-switch .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--text-faint); transition: background .15s, box-shadow .15s; }
+  .art-switch.on, .art-switch.armed { color: var(--accent); border-color: var(--accent-40); background: var(--accent-08); }
+  .art-switch.on .dot, .art-switch.armed .dot { background: var(--accent); box-shadow: 0 0 8px var(--accent-55); }
+  .arm-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 0 4px; font: 12.5px var(--font-ui); color: var(--text-faint); }
+  .arm-row[hidden] { display: none; }
+  /* the same switch as a top-bar tool: a page icon, lit while artifacts are on for this chat */
+  .art-switch-top { position: relative; }
+  .art-switch-top svg { width: 15px; height: 15px; display: block; }
+  .art-switch-top.on, .art-switch-top.armed { color: var(--accent); }
+  .art-switch-top.on::after, .art-switch-top.armed::after { content: ''; position: absolute; top: 5px; right: 5px; width: 5px; height: 5px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 6px var(--accent-55); }
+  .art-switch-top.armed::after { animation: art-pulse 1.4s ease-in-out infinite; }
+  @keyframes art-pulse { 50% { opacity: .35; } }
+  .arm-chip { display: inline-flex; align-items: center; gap: 8px; padding: 4px 6px 4px 10px; border-radius: 8px; border: 1px solid var(--accent-25); background: var(--accent-08); color: var(--text); }
+  .arm-chip em { font-style: normal; color: var(--accent); }
+  .arm-chip button { width: 20px; height: 20px; border: 0; border-radius: 6px; background: transparent; color: var(--text-faint); cursor: pointer; font-size: 15px; line-height: 1; }
+  .arm-chip button:hover { color: var(--text); background: var(--accent-16); }
+
+  /* ---------- the preview drawer ---------- */
+  .artifact-panel { max-width: 1040px; width: calc(100vw - 64px); height: min(86vh, 840px); }
+  .artifact-head { gap: 12px; }
+  .artifact-head-main { flex: 1; min-width: 0; }
+  .artifact-sub { font: 12px var(--font-ui); color: var(--text-faint); margin-top: 2px; }
+  .artifact-version { font: 13px var(--font-ui); }
+  .artifact-tabs { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 22px; border-bottom: 1px solid var(--panel-border); flex: none; }
+  .segmented { display: inline-flex; border: 1px solid var(--panel-border); border-radius: 9px; overflow: hidden; }
+  .seg { font: 500 13px var(--font-ui); padding: 6px 16px; border: 0; background: transparent; color: var(--text-dim); cursor: pointer; }
+  .seg.active { background: var(--accent-16); color: var(--text); }
+  .artifact-seal { display: inline-flex; align-items: center; gap: 7px; font: 12px var(--font-ui); color: var(--text-faint); }
+  .artifact-seal svg { width: 14px; height: 14px; color: var(--accent); flex: none; }
+  .artifact-body { padding: 0 !important; display: flex; flex-direction: column; }
+  .artifact-frame { flex: 1; width: 100%; border: 0; background: #000; }
+  .artifact-code-wrap { flex: 1; overflow: auto; padding: 16px 22px 20px; }
+  .artifact-cost { font: 12px var(--font-ui); color: var(--text-faint); margin-right: auto; }
+
+  /* ---------- named blocks in the "What was sent" inspector ---------- */
+  .request-block { margin-top: 8px; border: 1px solid var(--panel-border); border-left: 3px solid var(--text-faint); border-radius: 9px; background: rgba(0, 0, 0, 0.25); overflow: hidden; }
+  .request-block.tail { border-left-color: var(--accent); }
+  .request-block-head { display: flex; align-items: center; gap: 10px; padding: 7px 12px; border-bottom: 1px solid var(--panel-border); }
+  .request-block-name { font-size: 11px; letter-spacing: 0.8px; text-transform: uppercase; color: var(--text-dim); }
+  .request-block.tail .request-block-name { color: var(--accent); }
+  .request-block-tag { font-size: 11px; color: var(--text-faint); border: 1px solid var(--panel-border); border-radius: 999px; padding: 1px 8px; white-space: nowrap; }
+  .request-block-size { margin-left: auto; font-size: 11px; color: var(--text-dim); white-space: nowrap; }
+  .request-block details summary { cursor: pointer; font-size: 12px; color: var(--text-faint); padding: 6px 12px; list-style: none; }
+  .request-block details summary::-webkit-details-marker { display: none; }
+  .request-block details summary::before { content: '\25B8'; margin-right: 7px; color: var(--accent); }
+  .request-block details[open] summary::before { content: '\25BE'; }
+  .request-block details .request-text { border-top: 1px solid var(--panel-border); }
+  #artifactsSaved { opacity: 0; transition: opacity .25s; }
+  #artifactsSaved.show { opacity: 1; }
+  .request-block-name svg { width: 12px; height: 12px; vertical-align: -2px; margin-right: 5px; }
+</style>
+</head>
+<body class="layout-folio glass-gradient rw-none pane-recessed">
+  <canvas id="starfield"></canvas>
+  <div id="moodWash" aria-hidden="true"></div>
+
+  <div class="app">
+    <header class="topbar">
+      <div class="topbar-left">
+        <button class="icon-btn" id="sidebarToggle" type="button" title="Chats">&#9776;</button>
+        <button class="brand-btn" id="brandBtn" type="button" title="Settings (demo: opens the Generation tab)"><span class="star">&#10022;</span> Constellation</button>
+      </div>
+      <div class="topbar-right">
+        <span class="ctx-meter" id="ctxMeter" title="Estimated conversation size (demo: opens What was sent)">&#9678; 12.4k</span>
+        <button class="icon-btn" type="button" title="Bookmarks"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4h10a1 1 0 0 1 1 1v15l-6-4-6 4V5a1 1 0 0 1 1-1z"/></svg></button>
+        <button class="icon-btn" type="button" title="Lorebook"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l2.2 6.8L21 12l-6.8 2.2L12 21l-2.2-6.8L3 12l6.8-2.2z"/></svg></button>
+        <button id="artSwitch" class="icon-btn art-switch-top" type="button" title="Artifacts" aria-pressed="false"></button>
+        <span class="topbar-divider" aria-hidden="true"></span>
+        <select id="topModel" class="top-model" title="Model for this chat"><option>glm-5.4</option></select>
+        <button id="routeChip" class="route-chip" type="button" title="Route">via GLM</button>
+        <div class="status ok" id="status">connected</div>
+      </div>
+    </header>
+
+    <main class="chat" id="messages"></main>
+
+    <footer class="composer">
+      <div class="arm-row" id="armRow" hidden></div>
+      <div class="composer-row">
+        <textarea id="input" rows="1" placeholder="Write here&hellip;  (Enter to send, Shift+Enter for a new line)"></textarea>
+        <button id="sigilBtn" class="btn-sigil" type="button" title="Sigils">&#10022;</button>
+        <button id="prefillBtn" class="btn-attach" type="button" title="Lead its thinking">&raquo;</button>
+        <button id="attachBtn" class="btn-attach" type="button" title="Attach files"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg></button>
+        <button id="send" class="btn-send" type="button" title="Send (Enter)">&#10148;</button>
+      </div>
+    </footer>
+  </div>
+
+  <div class="toasts" id="toasts" aria-live="polite"></div>
+
+  <!-- Artifact preview -->
+  <div class="settings-overlay" id="artifactOverlay">
+    <div class="settings-panel artifact-panel">
+      <div class="panel-head artifact-head">
+        <span class="artifact-glyph"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M3.5 9h17"/><path d="M7 6.8h.01M9.4 6.8h.01"/></svg></span>
+        <div class="artifact-head-main">
+          <h2 class="lead artifact-title" id="artifactTitle"></h2>
+          <div class="artifact-sub" id="artifactSub"></div>
+        </div>
+        <select class="artifact-version top-model" id="artifactVersion" title="Version" aria-label="Version"></select>
+        <button class="panel-close" id="artifactClose" type="button" title="Close" aria-label="Close the artifact">&times;</button>
+      </div>
+      <div class="artifact-tabs">
+        <div class="segmented" role="tablist">
+          <button class="seg active" id="segPreview" type="button" role="tab">Preview</button>
+          <button class="seg" id="segCode" type="button" role="tab">Code</button>
+        </div>
+        <span class="artifact-seal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5l7 2.8v5.2c0 4.4-3 7.6-7 9-4-1.4-7-4.6-7-9V6.3z"/><path d="M9 12l2 2 4-4"/></svg>Runs on this device &middot; no network &middot; no access to the app</span>
+      </div>
+      <div class="panel-body artifact-body">
+        <iframe class="artifact-frame" id="artifactFrame" sandbox="allow-scripts" referrerpolicy="no-referrer" title="Artifact preview"></iframe>
+        <div class="artifact-code-wrap" id="artifactCodeWrap" hidden><div class="codeblock" data-lang="html"><pre><code class="language-html" id="artifactCode"></code></pre></div></div>
+      </div>
+      <div class="panel-foot">
+        <div class="settings-actions">
+          <span class="artifact-cost" id="artifactCost"></span>
+          <button class="btn ghost" id="artifactCopy" type="button">Copy code</button>
+          <button class="btn ghost" id="artifactDownload" type="button">Download .html</button>
+          <button class="btn ghost" id="artifactCloseFoot" type="button">Close</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- What was sent (the inspector behind the meter) -->
+  <div class="settings-overlay" id="requestOverlay">
+    <div class="settings-panel request-panel">
+      <div class="panel-head">
+        <h2 class="lead">&#9678; What was sent</h2>
+        <button class="panel-close" id="requestClose" type="button" title="Close" aria-label="Close request inspector">&times;</button>
+      </div>
+      <div class="panel-body">
+        <div class="hint" id="requestSummary"></div>
+        <div class="request-body" id="requestBody"></div>
+      </div>
+      <div class="panel-foot">
+        <div class="settings-actions"><button class="btn ghost" id="requestCloseFoot" type="button">Close</button></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Settings: only the END of the Generation tab is reproduced here -->
+  <div class="settings-overlay" id="settingsOverlay">
+    <div class="settings-panel">
+      <div class="panel-head">
+        <h2 class="lead">&#10022; Settings</h2>
+        <button class="panel-close" id="settingsClose" type="button" title="Close" aria-label="Close settings">&times;</button>
+      </div>
+      <div class="panel-body">
+        <div class="hint">Shape how the model behaves. Changes apply to your next message.</div>
+        <div class="settings-tabwrap">
+          <nav class="settings-tabs">
+            <button class="settings-tab" type="button">&#9998; Writing</button>
+            <button class="settings-tab active" type="button">&#10022; Generation</button>
+            <button class="settings-tab" type="button">&#9656; Appearance</button>
+            <button class="settings-tab" type="button">&#9760; System</button>
+          </nav>
+          <div class="settings-pane active">
+            <div class="settings-section">
+              <h2>Display filters <em class="hint-inline">global &middot; display-only</em></h2>
+              <div class="hint"><em>Demo:</em> the sections above this one are left out of the page. The new section sits at the very end of this tab, after Display filters, so nothing that is here today moves.</div>
+            </div>
+            <div class="settings-section" id="artifactsSection">
+              <h2>Artifacts <em class="hint-inline">global</em></h2>
+              <div class="hint">Pages the model writes inside a reply, drawn live in the reply (or shown as a small card) and opened in a sealed preview. Writing one costs the same as a reply of that length, once; later turns see a single line in its place. Off: the model is never told they exist, so it cannot write one.</div>
+              <div class="field-grid-2">
+                <label class="field">
+                  <span class="field-name">Show in the reply</span>
+                  <span class="field-desc">the page itself, drawn live and opened by a click &mdash; or a compact card</span>
+                  <select id="artifactLook"><option value="render">The page, drawn live</option><option value="card">A card</option></select>
+                </label>
+                <label class="field">
+                  <span class="field-name">Artifact switch</span>
+                  <span class="field-desc">how the page icon in the top bar behaves</span>
+                  <select id="artifactSwitchMode"><option value="chat">Per-chat &mdash; stays on until you turn it off</option><option value="oneshot">One-shot &mdash; armed for your next message only</option></select>
+                </label>
+              </div>
+              <div class="field-grid-2 toggle-grid">
+                <label class="field checkbox">
+                  <input type="checkbox" id="artifactsEnabled" checked />
+                  <span>Artifacts &mdash; let the model build interactive pages when you ask. Per chat: the page icon in the top bar</span>
+                </label>
+                <label class="field checkbox">
+                  <input type="checkbox" id="artifactAutoOpen" />
+                  <span>Open automatically &mdash; open a page as soon as it arrives (off: it waits in the reply until you click it)</span>
+                </label>
+              </div>
+              <div class="settings-actions"><span class="saved-tag" id="artifactsSaved">saved &#10003;</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="panel-foot">
+        <div class="settings-actions"><button class="btn ghost" id="settingsCloseFoot" type="button">Close</button></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="demo-bar" role="region" aria-label="Demo controls">
+    <h3>A mock-up of Artifacts &mdash; nothing here talks to a model</h3>
+    <label><input type="radio" name="demoLook" value="render" checked /> In the reply: the live page</label>
+    <label><input type="radio" name="demoLook" value="card" /> In the reply: a card</label>
+    <label><input type="radio" name="demoSwitch" value="chat" checked /> Switch: per-chat (stays on)</label>
+    <label><input type="radio" name="demoSwitch" value="oneshot" /> Switch: one-shot (next send)</label>
+    <label><input type="checkbox" id="demoMaster" checked /> Artifacts enabled in Settings</label>
+    <div class="demo-row">
+      <button class="btn" id="demoInspector" type="button">&#9678; What was sent</button>
+      <button class="btn" id="demoSettings" type="button">&#10022; Generation settings</button>
+      <button class="btn" id="demoDrawer" type="button">Open a page</button>
+    </div>
+  </div>
+
+  <script src="../../src/lib/marked.umd.js"></script>
+  <script src="../../src/js/engines.js"></script>
+  <script src="../../src/js/md.js"></script>
+  <script src="demo.js"></script>
+</body>
+</html>

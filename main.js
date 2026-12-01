@@ -2,7 +2,7 @@
 // This is the only place that touches the network or your API key.
 // The UI (renderer) talks to it through the safe window.api bridge (see preload.js).
 
-const { app, BrowserWindow, ipcMain, dialog, Menu, MenuItem, clipboard, shell, nativeImage, safeStorage } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, Menu, MenuItem, clipboard, shell, nativeImage, safeStorage, protocol, session } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const fsp = fs.promises;   // async variants — session writes leave the main process free
@@ -16,6 +16,26 @@ const OpenAI = _openai.default || _openai.OpenAI || _openai;
 
 // Markdown export builder — shared by per-chat export and the Markdown backup.
 const mdexport = require('./mdexport');
+
+// Artifact sandbox: model-written HTML is previewed from its own scheme under its own locked
+// policy, never inside the app's page (policy + preview pool: src/js/artifact-sandbox.js).
+const artifacts = require('./src/js/artifact-sandbox');
+// The artifact scheme must be registered as privileged BEFORE the app is ready.
+protocol.registerSchemesAsPrivileged([{ scheme: artifacts.SCHEME, privileges: { standard: true, secure: true } }]);
+// The UI hands HTML over and gets a sandbox-only URL back; a closed preview releases its document.
+ipcMain.handle('artifacts:put', (_e, payload) => artifacts.put(payload));
+ipcMain.handle('artifacts:release', (_e, payload) => artifacts.release(payload));
+// "Save as .html": the user picks the place in a save dialog; the main process writes the file.
+ipcMain.handle('artifacts:save', async (event, payload) => {
+  const code = payload && typeof payload.code === 'string' ? payload.code : '';
+  if (!code.trim()) return { saved: false };
+  const name = String((payload && payload.name) || 'artifact').replace(/[\\/:*?"<>|]+/g, '').trim().slice(0, 80) || 'artifact';
+  const win = BrowserWindow.fromWebContents(event.sender);
+  const r = await dialog.showSaveDialog(win, { defaultPath: name, filters: [{ name: 'HTML page', extensions: ['html'] }] });
+  if (r.canceled || !r.filePath) return { saved: false };
+  fs.writeFileSync(r.filePath, code, 'utf8');
+  return { saved: true };
+});
 
 // Pure helpers (settings spec, validators, card parsing, wire dialects) — shared with the
 // unit suite, which exercises the same functions the app runs. See src/js/mainutil.js.
@@ -97,9 +117,15 @@ function createWindow() {
   // (http/https) are handed to the user's real browser; everything else is denied.
   win.webContents.on('will-navigate', (e) => e.preventDefault());
   win.webContents.setWindowOpenHandler(({ url }) => {
-    if (/^https?:/i.test(url)) shell.openExternal(url);
+    // An artifact frame in the window takes the external hand-off away: a sandboxed artifact's
+    // own window.open() reaches this handler too (see src/js/artifact-sandbox.js). Test
+    // launches set CONSTELLATION_NO_EXTERNAL so no test can ever open the user's browser.
+    if (artifacts.mayOpenExternal(url, artifacts.frameUrls(win.webContents)) && !process.env.CONSTELLATION_NO_EXTERNAL) shell.openExternal(url);
     return { action: 'deny' };
   });
+  // A frame may only load an artifact document or the app's own page, so a sandboxed artifact
+  // cannot navigate itself out to the network (see src/js/artifact-sandbox.js).
+  win.webContents.on('will-frame-navigate', (e) => { if (!artifacts.mayFrameNavigate(e.url)) e.preventDefault(); });
 
   // Remember the window size across launches (skip while maximized, so a normal size is restored).
   let saveTimer = null;
@@ -1706,6 +1732,14 @@ app.whenReady().then(() => {
   }
   backfillUsage();
   migrateLorebook();
+  // Artifact previews come from their own scheme with their own policy; the handler can only be
+  // installed once the app is ready.
+  protocol.handle(artifacts.SCHEME, (request) => artifacts.respond(request));
+  // Browser permission requests (camera, geolocation, notifications, pointer lock...) are denied
+  // app-wide: Electron approves them by default, and no feature here relies on one - the app's
+  // own capabilities go through the window.api bridge, never through browser permissions.
+  session.defaultSession.setPermissionRequestHandler((_wc, _permission, callback) => callback(false));
+  session.defaultSession.setPermissionCheckHandler(() => false);
   createWindow();
   startCliServer();
 });

@@ -169,6 +169,7 @@ window.addEventListener('DOMContentLoaded', async () => {
   }
   if (window.Constellation && window.Constellation.chat) {
     await window.Constellation.chat.init();
+    if (window.Constellation.artifacts) window.Constellation.artifacts.init();   // pages the model writes (off until turned on in Settings)
   }
   document.getElementById('input').focus();
 

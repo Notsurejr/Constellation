@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self' data: blob:;" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self' data: blob:; frame-src artifact:;" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Constellation</title>
   <link rel="stylesheet" href="styles/theme.css" />
@@ -24,6 +24,7 @@
         <span class="ctx-meter" id="ctxMeter" title="Estimated conversation size" hidden>◐ 0</span>
         <button class="icon-btn" id="bookmarksBtn" title="Bookmarks — saved passages"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4h10a1 1 0 0 1 1 1v15l-6-4-6 4V5a1 1 0 0 1 1-1z"/></svg></button>
         <button class="icon-btn" id="lorebookBtn" title="Lorebook — keyword-triggered world context"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l2.2 6.8L21 12l-6.8 2.2L12 21l-2.2-6.8L3 12l6.8-2.2z"/></svg></button>
+        <button class="icon-btn art-switch-top" id="artifactBtn" type="button" title="Artifacts" aria-label="Artifacts" aria-pressed="false" hidden><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M3.5 9h17"/><path d="M7 6.8h.01M9.4 6.8h.01"/></svg></button>
         <button class="icon-btn" id="castBtn" title="Cast — character cards & personas"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 18h16"/><path d="M5 15.5L3.5 8l5 3L12 5l3.5 6 5-3L19 15.5z"/></svg></button>
         <button class="icon-btn" id="craftBtn" title="Craft — writing coach"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 3a2.85 2.85 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5z"/></svg></button>
         <span class="topbar-divider" aria-hidden="true"></span>
@@ -49,6 +50,7 @@
 
 
     <footer class="composer">
+      <div class="arm-row" id="armRow" hidden aria-live="polite"></div>
       <div class="prefill" id="prefillRow" hidden>
         <span class="prefill-tag">» lead its thinking</span>
         <textarea id="prefillInput" rows="1" placeholder="A reasoning seed for THIS send only — rides the request as the model's in-progress thinking. Experimental: GLM currently ignores reasoning seeds; the seed is kept in the reply's stored reasoning, so it still steers future turns. Esc closes."></textarea>
@@ -347,6 +349,34 @@
           <span class="saved-tag" id="displayFiltersSaved">saved ✓</span>
           <button class="btn" id="saveDisplayFiltersBtn">Save filters</button>
         </div>
+      </div>
+
+      <div class="settings-section" id="artifactsSection">
+        <h2>Artifacts <em class="hint-inline">global</em></h2>
+        <div class="hint">Pages the model writes inside a reply, drawn live in the reply (or shown as a small card) and opened in a sealed preview. Writing one costs the same as a reply of that length, once; later turns see a single line in its place. Off: the model is never told they exist, so it cannot write one.</div>
+        <div class="field-grid-2">
+          <label class="field">
+            <span class="field-name">Show in the reply</span>
+            <span class="field-desc">the page itself, drawn live and opened by a click — or a compact card</span>
+            <select id="artifactLookInput"><option value="render">The page, drawn live</option><option value="card">A card</option></select>
+          </label>
+          <label class="field">
+            <span class="field-name">Artifact switch</span>
+            <span class="field-desc">how the page icon in the top bar behaves</span>
+            <select id="artifactSwitchInput"><option value="chat">Per-chat — stays on until you turn it off</option><option value="oneshot">One-shot — armed for your next message only</option></select>
+          </label>
+        </div>
+        <div class="field-grid-2 toggle-grid">
+          <label class="field checkbox">
+            <input type="checkbox" id="artifactsEnabledInput" />
+            <span>Artifacts — let the model build interactive pages when you ask. Per chat: the page icon in the top bar</span>
+          </label>
+          <label class="field checkbox">
+            <input type="checkbox" id="artifactAutoOpenInput" />
+            <span>Open automatically — open a page as soon as it arrives (off: it waits in the reply until you click it)</span>
+          </label>
+        </div>
+        <div class="settings-actions"><span class="saved-tag" id="artifactsSaved">saved ✓</span></div>
       </div>
 
         </div>
@@ -747,6 +777,40 @@
     </div>
   </div>
 
+  <!-- Artifact preview: a model-written page running sealed (its own scheme, no network, no reach into the app) -->
+  <div class="settings-overlay" id="artifactOverlay">
+    <div class="settings-panel artifact-panel">
+      <div class="panel-head artifact-head">
+        <span class="artifact-glyph" aria-hidden="true"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M3.5 9h17"/><path d="M7 6.8h.01M9.4 6.8h.01"/></svg></span>
+        <div class="artifact-head-main">
+          <h2 class="lead artifact-title" id="artifactTitle"></h2>
+          <div class="artifact-sub" id="artifactSub"></div>
+        </div>
+        <select class="artifact-version top-model" id="artifactVersion" aria-label="Version" hidden></select>
+        <button class="panel-close" id="artifactClose" type="button" title="Close" aria-label="Close the artifact">&times;</button>
+      </div>
+      <div class="artifact-tabs">
+        <div class="segmented" role="tablist">
+          <button class="seg active" id="segPreview" type="button" role="tab">Preview</button>
+          <button class="seg" id="segCode" type="button" role="tab">Code</button>
+        </div>
+        <span class="artifact-seal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5l7 2.8v5.2c0 4.4-3 7.6-7 9-4-1.4-7-4.6-7-9V6.3z"/><path d="M9 12l2 2 4-4"/></svg>Runs on this device &middot; no network &middot; no access to the app</span>
+      </div>
+      <div class="panel-body artifact-body">
+        <div class="artifact-stage" id="artifactStage"></div>
+        <div class="artifact-code-wrap" id="artifactCodeWrap" hidden><div class="codeblock" data-lang="html"><pre><code class="language-html" id="artifactCode"></code></pre></div></div>
+      </div>
+      <div class="panel-foot">
+        <div class="settings-actions">
+          <span class="artifact-cost" id="artifactCost"></span>
+          <button class="btn ghost" id="artifactCopy" type="button">Copy code</button>
+          <button class="btn ghost" id="artifactSave" type="button">Save as .html</button>
+          <button class="btn ghost" id="artifactCloseFoot" type="button">Close</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- Lorebook overlay (❖) -->
   <div class="settings-overlay" id="lorebookOverlay">
     <div class="settings-panel" style="max-width:660px">
@@ -789,6 +853,8 @@
   <script src="js/cardcompile.js"></script>
   <script src="js/chatimport.js"></script>
   <script src="js/compose.js"></script>
+  <script src="js/artifacts.js"></script>
+  <script src="js/artifact-viewer.js"></script>
   <script src="js/sculpt.js"></script>
   <script src="js/stream.js"></script>
   <script src="js/characters.js"></script>

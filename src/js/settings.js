@@ -96,6 +96,7 @@ Constellation.settings = (function () {
       if ($('enableMacrosInput')) $('enableMacrosInput').checked = cfg.enableMacros === true;
       if ($('loreBudgetInput')) $('loreBudgetInput').value = Math.max(2000, Math.min(65536, parseInt(cfg.loreBudget, 10) || 8000));
       if ($('cacheLoreInput')) $('cacheLoreInput').checked = cfg.cacheSafeLore === true;
+      fillArtifacts(cfg);
       if ($('sendAttachmentsInput')) $('sendAttachmentsInput').checked = cfg.sendAttachments !== false;
       if ($('mdThinkingInput')) $('mdThinkingInput').checked = cfg.mdThinking !== false;
       if ($('backupDate')) {
@@ -130,6 +131,30 @@ Constellation.settings = (function () {
     return days + (days === 1 ? ' day ago' : ' days ago');
   }
 
+  // Artifacts (Generation tab): four global switches that save the moment they change.
+  function fillArtifacts(cfg) {
+    if ($('artifactsEnabledInput')) $('artifactsEnabledInput').checked = cfg.artifactsEnabled === true;
+    if ($('artifactLookInput')) $('artifactLookInput').value = cfg.artifactLook === 'card' ? 'card' : 'render';
+    if ($('artifactSwitchInput')) $('artifactSwitchInput').value = cfg.artifactSwitch === 'oneshot' ? 'oneshot' : 'chat';
+    if ($('artifactAutoOpenInput')) $('artifactAutoOpenInput').checked = cfg.artifactAutoOpen === true;
+  }
+  async function saveArtifacts() {
+    const on = (id) => { const e = $(id); return !!(e && e.checked); };
+    const val = (id, fallback) => { const e = $(id); return e && e.value ? e.value : fallback; };
+    const patch = {
+      artifacts_enabled: on('artifactsEnabledInput') ? 'on' : 'off',
+      artifact_look: val('artifactLookInput', 'render'),
+      artifact_switch: val('artifactSwitchInput', 'chat'),
+      artifact_auto_open: on('artifactAutoOpenInput') ? 'on' : 'off',
+    };
+    try {
+      await window.api.saveConfig(patch);
+      if (window.Constellation && window.Constellation.chat && window.Constellation.chat.setOptions) {
+        window.Constellation.chat.setOptions({ artifactsEnabled: patch.artifacts_enabled === 'on', artifactLook: patch.artifact_look, artifactSwitch: patch.artifact_switch, artifactAutoOpen: patch.artifact_auto_open === 'on' });
+      }
+      flash('artifactsSaved');
+    } catch (e) { console.warn('[constellation]', e && e.message || e); }
+  }
   function flash(id) {
     const el = $(id);
     if (!el) return;
@@ -815,7 +840,8 @@ Constellation.settings = (function () {
     if ($('glassStyleInput')) $('glassStyleInput').addEventListener('change', applyUiChrome);
     if ($('responseWindowInput')) $('responseWindowInput').addEventListener('change', applyUiChrome);
     if ($('codePaneStyleInput')) $('codePaneStyleInput').addEventListener('change', applyUiChrome);
-    if ($('cadenceMarksInput')) $('cadenceMarksInput').addEventListener('change', saveTogglesNow);   // toggles apply live AND persist immediately
+    if ($('cadenceMarksInput')) $('cadenceMarksInput').addEventListener('change', saveTogglesNow);
+    for (const id of ['artifactsEnabledInput', 'artifactLookInput', 'artifactSwitchInput', 'artifactAutoOpenInput']) if ($(id)) $(id).addEventListener('change', saveArtifacts);   // Artifacts save on change   // toggles apply live AND persist immediately
     if ($('streamInkInput')) $('streamInkInput').addEventListener('change', saveTogglesNow);
     if ($('lineHeightInput')) $('lineHeightInput').addEventListener('input', () => { $('lineHeightVal').textContent = Number($('lineHeightInput').value).toFixed(2); applyTypography($('fontFamilyInput').value, parseFloat($('lineHeightInput').value), $('measureInput').value); });
     if ($('measureInput')) $('measureInput').addEventListener('change', () => { applyTypography($('fontFamilyInput').value, parseFloat($('lineHeightInput').value), $('measureInput').value); });

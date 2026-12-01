@@ -36,6 +36,9 @@ export async function launchApp({ userData, cliPort, cdpPort = E2E_CDP_PORT }) {
     env: Object.assign({}, process.env, {
       CONSTELLATION_USER_DATA: userData,
       CONSTELLATION_PORT: String(cliPort),
+      // A test run can never open the user's browser: the app's one browser hand-off (a link
+      // Ctrl/middle-clicked in the prose) is switched off from here on.
+      CONSTELLATION_NO_EXTERNAL: '1',
     }),
     stdio: 'ignore',
     shell: true,

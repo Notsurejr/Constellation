@@ -3032,3 +3032,114 @@ input[type="radio"], input[type="checkbox"] { accent-color: var(--accent); }
   background: var(--accent-12); border-color: var(--accent-dim); color: var(--accent);
 }
 .import-btn.primary:hover { background: var(--accent-16); }
+
+/* ============================================================
+   ARTIFACTS: pages the model writes inside a reply
+   A page is shown as the page itself (drawn live while it is on screen) or as a compact
+   card, and opens in a sealed preview. With the feature off, none of this markup exists.
+   Text that comes from a page is only ever placed with textContent.
+   ============================================================ */
+
+/* The switch in the top bar: a page icon, lit while artifacts are on for this chat. */
+.art-switch-top { position: relative; }
+.art-switch-top svg { display: block; }
+.art-switch-top.on, .art-switch-top.armed { color: var(--accent); }
+.art-switch-top.on::after, .art-switch-top.armed::after { content: ''; position: absolute; top: 5px; right: 5px; width: 5px; height: 5px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 6px var(--accent-55); }
+.art-switch-top.armed::after { animation: art-pulse 1.4s ease-in-out infinite; }
+@keyframes art-pulse { 50% { opacity: .35; } }
+
+/* The slot that takes the place of a page's code block inside a reply. */
+.artifact-slot { margin: 14px 0 4px; }
+.artifact-slot:empty { display: none; }
+.artifact-glyph { flex: none; width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; border: 1px solid var(--accent-25); color: var(--accent); background: var(--accent-08); }
+.artifact-glyph svg { width: 16px; height: 16px; }
+.artifact-main { flex: 1; min-width: 0; }
+.artifact-title { font-size: 15px; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.artifact-meta { font-size: 12px; color: var(--text-faint); margin-top: 2px; }
+.artifact-row { display: flex; align-items: center; gap: 12px; padding: 11px 12px 11px 14px; }
+
+/* --- while the model is still writing the page: a quiet card, never the code --- */
+.artifact-writing { border: 1px solid var(--panel-border); border-radius: 10px; background: var(--accent-04); overflow: hidden; font-family: var(--font-ui); }
+.artifact-writing .artifact-glyph { color: var(--text-dim); border-color: var(--panel-border); background: transparent; }
+.artifact-progress { height: 2px; background: var(--accent-16); position: relative; overflow: hidden; }
+.artifact-progress::after { content: ''; position: absolute; top: 0; bottom: 0; width: 38%; background: linear-gradient(90deg, transparent, var(--accent), transparent); animation: artifact-sweep 1.6s linear infinite; }
+@keyframes artifact-sweep { from { transform: translateX(-100%); } to { transform: translateX(300%); } }
+
+/* --- the live page (the default look) --- */
+.artifact-render { position: relative; display: block; width: 100%; padding: 0; border: 1px solid var(--panel-border); border-radius: 10px; background: #000; overflow: hidden; cursor: zoom-in; text-align: left; color: var(--text); font-family: var(--font-ui); transition: border-color .2s, box-shadow .2s; }
+.artifact-render:hover, .artifact-render:focus-visible { border-color: var(--accent-40); box-shadow: 0 0 0 1px var(--accent-16), 0 14px 34px -20px var(--accent-55); outline: none; }
+.artifact-render-cap { display: flex; align-items: center; gap: 9px; height: 34px; padding: 0 10px 0 12px; border-bottom: 1px solid var(--panel-border); background: rgba(8, 11, 20, 0.88); font: 12px var(--font-ui); color: var(--text-dim); }
+.artifact-render-cap .artifact-glyph { width: 20px; height: 20px; border-radius: 5px; }
+.artifact-render-cap .artifact-glyph svg { width: 12px; height: 12px; }
+.artifact-render-cap b { font-weight: 500; font-size: 13px; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.artifact-render-cap .artifact-meta { margin: 0 0 0 auto; font-size: 11.5px; white-space: nowrap; }
+.artifact-render-view { position: relative; height: 320px; background: #000; }
+/* A look, not a handle: the frame shows the page and takes no input. Clicking opens the page. */
+.artifact-render-view iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; display: block; pointer-events: none; }
+.artifact-render-fade { position: absolute; left: 0; right: 0; bottom: 0; height: 46px; background: linear-gradient(180deg, transparent, rgba(0, 0, 0, 0.66)); pointer-events: none; }
+.artifact-render-hint { position: absolute; left: 50%; bottom: 15px; transform: translate(-50%, 6px); display: inline-flex; align-items: center; gap: 6px; padding: 5px 14px 5px 11px; border-radius: 999px; border: 1px solid var(--accent-40); background: rgba(8, 11, 20, 0.92); color: var(--accent); font: 500 12.5px var(--font-ui); white-space: nowrap; opacity: 0; transition: opacity .18s, transform .18s; pointer-events: none; }
+.artifact-render-hint svg { width: 13px; height: 13px; }
+.artifact-render:hover .artifact-render-hint, .artifact-render:focus-visible .artifact-render-hint { opacity: 1; transform: translate(-50%, 0); }
+
+/* --- the card (the other look) --- */
+.artifact-card { border: 1px solid var(--panel-border); border-radius: 10px; background: var(--accent-04); overflow: hidden; font-family: var(--font-ui); }
+.artifact-btns { display: flex; gap: 6px; flex: none; }
+.artifact-btn { font: 500 13px var(--font-ui); padding: 5px 13px; border-radius: 8px; border: 1px solid var(--panel-border); background: transparent; color: var(--text); cursor: pointer; transition: border-color .15s, background .15s, color .15s; }
+.artifact-btn:hover { border-color: var(--accent-55); color: var(--accent); }
+.artifact-btn.primary { border-color: var(--accent-40); color: var(--accent); }
+.artifact-btn.primary:hover { background: var(--accent-12); }
+
+/* --- "Include code in my next message" --- */
+.artifact-include { display: flex; align-items: center; gap: 9px; padding: 8px 14px; border-top: 1px solid var(--panel-border); font-size: 12.5px; color: var(--text-dim); cursor: pointer; transition: background .15s, color .15s; }
+.artifact-include:hover { color: var(--text); background: var(--accent-04); }
+.artifact-include.on { color: var(--text); background: var(--accent-08); }
+.artifact-include input { appearance: none; -webkit-appearance: none; width: 15px; height: 15px; margin: 0; border: 1px solid var(--text-faint); border-radius: 4px; background: transparent; display: grid; place-items: center; cursor: pointer; flex: none; }
+.artifact-include input:checked { border-color: var(--accent); background: var(--accent-25); }
+.artifact-include input:checked::after { content: ''; width: 8px; height: 4.5px; border-left: 1.5px solid var(--text); border-bottom: 1.5px solid var(--text); transform: translateY(-1px) rotate(-45deg); }
+.artifact-tokens { font-style: normal; color: var(--text-faint); margin-left: auto; }
+.artifact-include.on .artifact-tokens { color: var(--accent); }
+/* under the live page the row stands on its own, welded to the frame above it */
+.artifact-include.standalone { border: 1px solid var(--panel-border); border-top: 0; border-radius: 0 0 10px 10px; background: var(--accent-04); }
+
+/* --- what the next send will carry, said at the prompt box --- */
+.arm-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 0 4px; font: 12.5px var(--font-ui); color: var(--text-faint); }
+.arm-row[hidden] { display: none; }
+.arm-chip { display: inline-flex; align-items: center; gap: 8px; padding: 4px 6px 4px 10px; border-radius: 8px; border: 1px solid var(--accent-25); background: var(--accent-08); color: var(--text); }
+.arm-chip em { font-style: normal; color: var(--accent); }
+.arm-chip .arm-x { width: 20px; height: 20px; border: 0; border-radius: 6px; background: transparent; color: var(--text-faint); cursor: pointer; font-size: 15px; line-height: 1; }
+.arm-chip .arm-x:hover { color: var(--text); background: var(--accent-16); }
+
+/* --- the sealed preview --- */
+.artifact-panel { max-width: 1040px; width: calc(100vw - 64px); height: min(86vh, 840px); }
+.artifact-head { gap: 12px; }
+.artifact-head-main { flex: 1; min-width: 0; }
+.artifact-sub { font: 12px var(--font-ui); color: var(--text-faint); margin-top: 2px; }
+.artifact-version { font: 13px var(--font-ui); }
+.artifact-tabs { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 22px; border-bottom: 1px solid var(--panel-border); flex: none; }
+.segmented { display: inline-flex; border: 1px solid var(--panel-border); border-radius: 9px; overflow: hidden; }
+.seg { font: 500 13px var(--font-ui); padding: 6px 16px; border: 0; background: transparent; color: var(--text-dim); cursor: pointer; }
+.seg.active { background: var(--accent-16); color: var(--text); }
+.artifact-seal { display: inline-flex; align-items: center; gap: 7px; font: 12px var(--font-ui); color: var(--text-faint); }
+.artifact-seal svg { width: 14px; height: 14px; color: var(--accent); flex: none; }
+.artifact-body { padding: 0 !important; display: flex; flex-direction: column; }
+.artifact-stage { flex: 1; position: relative; min-height: 0; background: #000; }
+.artifact-stage[hidden] { display: none; }
+.artifact-stage .artifact-frame { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; display: block; }
+.artifact-code-wrap { flex: 1; overflow: auto; padding: 16px 22px 20px; }
+.artifact-code-wrap[hidden] { display: none; }
+.artifact-cost { font: 12px var(--font-ui); color: var(--text-faint); margin-right: auto; }
+
+/* --- named blocks in "What was sent" --- */
+.request-block { margin-top: 8px; border: 1px solid var(--panel-border); border-left: 3px solid var(--accent); border-radius: 9px; background: rgba(0, 0, 0, 0.25); overflow: hidden; }
+.request-block-head { display: flex; align-items: center; gap: 10px; padding: 7px 12px; border-bottom: 1px solid var(--panel-border); }
+.request-block-name { font-size: 11px; letter-spacing: 0.8px; text-transform: uppercase; color: var(--accent); }
+.request-block-tag { font-size: 11px; color: var(--text-faint); border: 1px solid var(--panel-border); border-radius: 999px; padding: 1px 8px; white-space: nowrap; }
+.request-block-size { margin-left: auto; font-size: 11px; color: var(--text-dim); white-space: nowrap; }
+.request-block details summary { cursor: pointer; font-size: 12px; color: var(--text-faint); padding: 6px 12px; list-style: none; }
+.request-block details summary::-webkit-details-marker { display: none; }
+.request-block details summary::before { content: '\25B8'; margin-right: 7px; color: var(--accent); }
+.request-block details[open] summary::before { content: '\25BE'; }
+.request-block details .request-text { border-top: 1px solid var(--panel-border); }
+/* The base display styles of these two override the hidden attribute (the app convention:
+   such elements carry their own [hidden] rule). Off = the switch leaves the top bar entirely. */
+.art-switch-top[hidden], .artifact-version[hidden] { display: none; }

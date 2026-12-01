@@ -48,6 +48,11 @@ Constellation is a desktop home for long-form AI-assisted writing. Bring your ow
 </p>
 <p align="center"><em>Bring your history — drop or pick a chat export, preview every turn as it will land, then import it as a native chat you can keep talking in.</em></p>
 
+<p align="center">
+  <img src="docs/screens/artifacts.png" width="72%" alt="Artifacts — a page the model wrote, drawn live inside the reply under a slim caption, with an Include code row beneath it and the page icon lit in the top bar" />
+</p>
+<p align="center"><em>Artifacts (opt-in) — ask for a page and it is drawn live in the reply; one click opens the sealed preview. <a href="docs/artifact-demo/index.html">Mock-up to poke at</a> (download the repo and open that page).</em></p>
+
 ---
 
 ## Why you might want it
@@ -95,7 +100,7 @@ You need two things: the installer and an API key.
 - Open the lorebook (❖) → create one called *My World* → paste your setting notes → tick it on for your chat.
 - A few exchanges in, pull the **CHRONICLE** tab on the right edge → **Capture new**.
 - Settings → Generation → Phrase bans → add `delve into = explore` and watch it vanish from replies.
-
+- Settings → Generation → Artifacts → turn it on, click the page icon in the top bar, then ask: *Show me the market stall as a page.*
 ---
 
 ## Feature tour
@@ -108,6 +113,7 @@ You need two things: the installer and an API key.
 | **Thinking** | Collapsible reasoning blocks, saved with the chat · Preserved Thinking carries reasoning between turns (depth control for long chats) · **reasoning editor** steers future replies · "lead its thinking" drawer seeds the next send |
 | **Reading experience** | Six dialogue voices (Chiaroscuro, Glass, Editorial, Acoustic, Dramatis, Noir) with vividness control and speaker-accented quotes · cadence marks (em-dash cuts, ellipsis fades) · streaming ink · immersion grammar rendered as prose devices · response-window frames (void, soft, glass) · four glass surfaces for the message well |
 | **Code panes** | Fenced text renders as glass panes set into the reply — placards, letters, comms threads, HUD readouts, verse, memory, diffs, file dossiers · word-wrap by default · four pane styles · copy keeps the exact source |
+| **Artifacts** | Opt-in: pages the model writes inside a reply, drawn live in the reply and opened by a click into a sealed preview (no network, no access to the app) — or a compact card — a per-chat switch in the top bar, or one-shot — "Include code in my next message" sends a page's code once, for changes — later turns carry one line in its place — drawn only while on screen |
 | **Chronicle** | Per-chat fact panel for the reader · chunked capture with live progress · incremental (reads only what's new) · Rebuild re-reads · editable facts · never injected into prompts |
 | **Story Constellations** | Every chat is a constellation · stars = bookmarks · margin pattern with hover previews + jump · Sky map of all stories |
 | **Lorebooks** | Titled collection · per-chat enable/disable · trigger words with `+must`/`-never` operators and `[[pickups]]` · smart passage retrieval (BM25 + optional on-device semantic matching) · priority, depth injection, linger and cooldown · attach files to entries · the test bench shows exactly what fires and why |
@@ -119,7 +125,7 @@ You need two things: the installer and an API key.
 | **Connection** | GLM (Coding plan / General) · OpenRouter · Gemini · any OpenAI-compatible base URL + custom model ID · thinking effort mapped per provider |
 | **Organize** | Folders · pinned chats · hidden chats · full-text search with jump-to-match · drafts per chat · lifetime token usage per chat |
 | **The sky** | Color-word tints in prose (223 names) · margin glows + cosmic events (toggleable) · mood-weather starfield · parallax · twinkle & density controls |
-| **For tinkerers** | Opt-in localhost CLI server + `cli.js` — offline data inspection *and* a prompt lab (`dry --probe … --system-file candidate.txt` iterates system prompts statelessly, thinking digest included) · theme/star colors in plain CSS · three-layer test suite (unit / e2e / chaos — 198 checks) |
+| **For tinkerers** | Opt-in localhost CLI server + `cli.js` — offline data inspection *and* a prompt lab (`dry --probe … --system-file candidate.txt` iterates system prompts statelessly, thinking digest included) · theme/star colors in plain CSS · three-layer test suite (unit / e2e / chaos — 235 checks) |
 
 **Keyboard:** `Enter` send · `Shift+Enter` newline · `Esc` close panel · `?` cheat sheet.
 
@@ -171,8 +177,8 @@ Stack: Electron + vanilla JS (no build step), `marked` for markdown, `@huggingfa
 Three layers, no test-framework dependencies — `node:test` and `node:assert/strict` only, Node 20+.
 
 ```bash
-npm run test:unit    # 102 pure-Node tests — engines, compose, card compiler, parser, settings, appearance math
-npm run test:e2e     # 70 end-to-end checks — boots the real app, drives it over CDP
+npm run test:unit    # 121 pure-Node tests — engines, compose, card compiler, parser, settings, appearance math, artifact sandbox
+npm run test:e2e     # 88 end-to-end checks — boots the real app, drives it over CDP
 npm run test:chaos   # 26 hostile-input checks — XSS, corrupt files, broken network
 npm run test:all     # all three
 ```
