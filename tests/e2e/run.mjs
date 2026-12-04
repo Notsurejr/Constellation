@@ -979,6 +979,22 @@ try {
     assert.ok(r.glass.indexOf('color-mix') !== -1 && r.glass.indexOf('8%') !== -1, r.glass);
   });
 
+  await t('LaTeX symbols in prose are drawn as real characters; code and the exact render keep the source', async () => {
+    const r = await app.ev(`(function () {
+      var BS = String.fromCharCode(92), BT = String.fromCharCode(96);
+      return {
+        heading: Constellation.chat.renderBodyHTML('**2. Primacy $' + BS + 'rightarrow$ Middle $' + BS + 'Rightarrow$ Terminal Slot Physics:**'),
+        mixed: Constellation.chat.renderBodyHTML('Primacy $' + BS + 'rightarrow$ Middle and ' + BT + 'code $' + BS + 'to$' + BT + ' then $' + BS + 'alpha ' + BS + 'ge 2$'),
+        exact: Constellation.md.render('a $' + BS + 'to$ b', { quotes: false }),
+        fenced: Constellation.chat.renderBodyHTML(BT + BT + BT + 'latex\\n$' + BS + 'to$\\n' + BT + BT + BT)
+      };
+    })()`);
+    assert.equal(r.heading.trim(), '<p><strong>2. Primacy \u2192 Middle \u21D2 Terminal Slot Physics:</strong></p>');
+    assert.equal(r.mixed.trim(), '<p>Primacy \u2192 Middle and <code>code $\\to$</code> then \u03B1 \u2265 2</p>');
+    assert.equal(r.exact.trim(), '<p>a $\\to$ b</p>');
+    assert.equal(r.fenced.trim(), '<pre><code class="language-latex">$\\to$\n</code></pre>');
+  });
+
   // ---------------- Suite L: artifact sandbox ----------------
   // Model-written HTML is previewed in a frame that may run code and reach nothing else. A
   // canned artifact tries every way out and posts ONE report back (postMessage is the only

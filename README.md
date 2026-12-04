@@ -111,7 +111,7 @@ You need two things: the installer and an API key.
 | **Import** | Chat exports from Claude, ChatGPT, Gemini, Google AI Studio, SillyTavern, and Obsidian callouts — plus Constellation JSON backups and custom speaker markers for anything else · JSON or markdown, single chats or batches · preview every turn before import · thinking blocks kept or stripped · drag-and-drop or the sidebar button |
 | **The Cast** | Import character cards (chara_card_v2 — JanitorAI/Chub exports, JSON or PNG) · personas you play ({{user}}) · Start-chat compiles your instructions + the card + your persona into one editable prompt · embedded card lorebooks become Constellation lorebooks · card re-injection at a chosen depth · chats badged with the character's face |
 | **Thinking** | Collapsible reasoning blocks, saved with the chat · Preserved Thinking carries reasoning between turns (depth control for long chats) · **reasoning editor** steers future replies · "lead its thinking" drawer seeds the next send |
-| **Reading experience** | Six dialogue voices (Chiaroscuro, Glass, Editorial, Acoustic, Dramatis, Noir) with vividness control and speaker-accented quotes · cadence marks (em-dash cuts, ellipsis fades) · streaming ink · immersion grammar rendered as prose devices · response-window frames (void, soft, glass) · four glass surfaces for the message well |
+| **Reading experience** | Six dialogue voices (Chiaroscuro, Glass, Editorial, Acoustic, Dramatis, Noir) with vividness control and speaker-accented quotes · cadence marks (em-dash cuts, ellipsis fades) · streaming ink · immersion grammar rendered as prose devices · response-window frames (void, soft, glass) · four glass surfaces for the message well — LaTeX arrows and symbols (`$\rightarrow| **Reading experience** | Six dialogue voices (Chiaroscuro, Glass, Editorial, Acoustic, Dramatis, Noir) with vividness control and speaker-accented quotes · cadence marks (em-dash cuts, ellipsis fades) · streaming ink · immersion grammar rendered as prose devices · response-window frames (void, soft, glass) · four glass surfaces for the message well) drawn as real characters |
 | **Code panes** | Fenced text renders as glass panes set into the reply — placards, letters, comms threads, HUD readouts, verse, memory, diffs, file dossiers · word-wrap by default · four pane styles · copy keeps the exact source |
 | **Artifacts** | Opt-in: pages the model writes inside a reply, drawn live in the reply and opened by a click into a sealed preview (no network, no access to the app) — or a compact card — a per-chat switch in the top bar, or one-shot — "Include code in my next message" sends a page's code once, for changes — later turns carry one line in its place — drawn only while on screen |
 | **Chronicle** | Per-chat fact panel for the reader · chunked capture with live progress · incremental (reads only what's new) · Rebuild re-reads · editable facts · never injected into prompts |
@@ -125,7 +125,7 @@ You need two things: the installer and an API key.
 | **Connection** | GLM (Coding plan / General) · OpenRouter · Gemini · any OpenAI-compatible base URL + custom model ID · thinking effort mapped per provider |
 | **Organize** | Folders · pinned chats · hidden chats · full-text search with jump-to-match · drafts per chat · lifetime token usage per chat |
 | **The sky** | Color-word tints in prose (223 names) · margin glows + cosmic events (toggleable) · mood-weather starfield · parallax · twinkle & density controls |
-| **For tinkerers** | Opt-in localhost CLI server + `cli.js` — offline data inspection *and* a prompt lab (`dry --probe … --system-file candidate.txt` iterates system prompts statelessly, thinking digest included) · theme/star colors in plain CSS · three-layer test suite (unit / e2e / chaos — 237 checks) |
+| **For tinkerers** | Opt-in localhost CLI server + `cli.js` — offline data inspection *and* a prompt lab (`dry --probe … --system-file candidate.txt` iterates system prompts statelessly, thinking digest included) · theme/star colors in plain CSS · three-layer test suite (unit / e2e / chaos — 243 checks) |
 
 **Keyboard:** `Enter` send · `Shift+Enter` newline · `Esc` close panel · `?` cheat sheet.
 
@@ -177,8 +177,8 @@ Stack: Electron + vanilla JS (no build step), `marked` for markdown, `@huggingfa
 Three layers, no test-framework dependencies — `node:test` and `node:assert/strict` only, Node 20+.
 
 ```bash
-npm run test:unit    # 123 pure-Node tests — engines, compose, card compiler, parser, settings, appearance math, artifact sandbox, workbench
-npm run test:e2e     # 88 end-to-end checks — boots the real app, drives it over CDP
+npm run test:unit    # 128 pure-Node tests — engines, compose, card compiler, parser, settings, appearance math, artifact sandbox, workbench
+npm run test:e2e     # 89 end-to-end checks — boots the real app, drives it over CDP
 npm run test:chaos   # 26 hostile-input checks — XSS, corrupt files, broken network
 npm run test:all     # all three
 ```

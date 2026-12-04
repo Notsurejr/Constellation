@@ -40,6 +40,8 @@ const CLI_PORT = 7336;    // (lab 7332, e2e 7333, chaos 7334)
 const MOCK_PORT = 7394;   // (lab 7390, e2e 7391, chaos 7392)
 const APP_MARK = '--remote-debugging-port=' + CDP_PORT;   // only this tool's app carries this
 const MOCK_MARK = '--workbench-mock=' + MOCK_PORT;        // only this tool's mock carries this
+// Applied on every attach and never changed while a session runs: a live change of the emulated
+// size or density crashes the page process in Electron 31 (see the Workbench section of tests/README.md).
 const VIEWPORT = { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false };
 
 const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));

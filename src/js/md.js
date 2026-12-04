@@ -505,7 +505,11 @@ Constellation.md = (function () {
     for (const k of kill) k.remove();
   }
   function render(text, opts) {
-    const src = String(text == null ? '' : text);
+    let src = String(text == null ? '' : text);
+    // LaTeX arrows and symbols in prose are drawn as real characters (display only). The exact
+    // render (a Cast card) shows the text as the model receives it.
+    const symbols = window.Constellation && window.Constellation.engines && window.Constellation.engines.latex;
+    if (symbols && !(opts && opts.quotes === false)) { try { src = symbols(src); } catch (e) { /* the text stays as written */ } }
     if (!window.marked) return escapeHtml(src).replace(/\n/g, '<br>');
     ensureMarked();
     let html;

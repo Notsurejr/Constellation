@@ -313,6 +313,135 @@
     return out;
   }
 
+  // ---------- LaTeX symbols (display only) ----------
+  // Models sometimes write arrows, Greek letters and operators as LaTeX ("$\rightarrow$").
+  // Nothing here is a math engine: a $...$ (or \(...\)) span that consists only of plain
+  // characters, braces and the commands listed below is drawn with real characters. A span
+  // holding anything else is left exactly as written, and code is never touched.
+  const LATEX_SYMBOLS = {
+    rightarrow: '\u2192', to: '\u2192', leftarrow: '\u2190', gets: '\u2190', leftrightarrow: '\u2194', Rightarrow: '\u21D2', implies: '\u21D2', Leftarrow: '\u21D0', Leftrightarrow: '\u21D4', iff: '\u21D4', uparrow: '\u2191', downarrow: '\u2193', updownarrow: '\u2195', mapsto: '\u21A6', longrightarrow: '\u27F6', longleftarrow: '\u27F5', Longrightarrow: '\u27F9', Longleftarrow: '\u27F8', nearrow: '\u2197', searrow: '\u2198', swarrow: '\u2199', nwarrow: '\u2196',
+    alpha: '\u03B1', beta: '\u03B2', gamma: '\u03B3', delta: '\u03B4', epsilon: '\u03B5', varepsilon: '\u03B5', zeta: '\u03B6', eta: '\u03B7', theta: '\u03B8', vartheta: '\u03D1', iota: '\u03B9', kappa: '\u03BA', lambda: '\u03BB', mu: '\u03BC', nu: '\u03BD', xi: '\u03BE', pi: '\u03C0', rho: '\u03C1', sigma: '\u03C3', tau: '\u03C4', upsilon: '\u03C5', phi: '\u03D5', varphi: '\u03C6', chi: '\u03C7', psi: '\u03C8', omega: '\u03C9',
+    Gamma: '\u0393', Delta: '\u0394', Theta: '\u0398', Lambda: '\u039B', Xi: '\u039E', Pi: '\u03A0', Sigma: '\u03A3', Phi: '\u03A6', Psi: '\u03A8', Omega: '\u03A9',
+    pm: '\u00B1', mp: '\u2213', times: '\u00D7', div: '\u00F7', cdot: '\u22C5', circ: '\u2218', bullet: '\u2022', ast: '\u2217', star: '\u22C6',
+    le: '\u2264', leq: '\u2264', ge: '\u2265', geq: '\u2265', ne: '\u2260', neq: '\u2260', approx: '\u2248', equiv: '\u2261', sim: '\u223C', simeq: '\u2243', cong: '\u2245', propto: '\u221D', ll: '\u226A', gg: '\u226B', 'in': '\u2208', nin: '\u2209', notin: '\u2209', subset: '\u2282', supset: '\u2283', subseteq: '\u2286', supseteq: '\u2287', cup: '\u222A', cap: '\u2229', emptyset: '\u2205', varnothing: '\u2205', forall: '\u2200', exists: '\u2203', neg: '\u00AC', lnot: '\u00AC', land: '\u2227', lor: '\u2228', oplus: '\u2295', otimes: '\u2297', infty: '\u221E', partial: '\u2202', nabla: '\u2207',
+    dots: '\u2026', ldots: '\u2026', cdots: '\u22EF', degree: '\u00B0', checkmark: '\u2713', dag: '\u2020', ddag: '\u2021', prime: '\u2032',
+    quad: '\u2003', qquad: '\u2003\u2003',
+  };
+  const LATEX_ACCENTS = { hat: '\u0302', bar: '\u0304', vec: '\u20D7', tilde: '\u0303', dot: '\u0307' };
+  const LATEX_SUPER = { '0': '\u2070', '1': '\u00B9', '2': '\u00B2', '3': '\u00B3', '4': '\u2074', '5': '\u2075', '6': '\u2076', '7': '\u2077', '8': '\u2078', '9': '\u2079', '+': '\u207A', '-': '\u207B', '=': '\u207C', '(': '\u207D', ')': '\u207E', n: '\u207F', i: '\u2071' };
+  const LATEX_SUB = { '0': '\u2080', '1': '\u2081', '2': '\u2082', '3': '\u2083', '4': '\u2084', '5': '\u2085', '6': '\u2086', '7': '\u2087', '8': '\u2088', '9': '\u2089', '+': '\u208A', '-': '\u208B', '=': '\u208C', '(': '\u208D', ')': '\u208E', a: '\u2090', e: '\u2091', o: '\u2092', x: '\u2093', h: '\u2095', k: '\u2096', l: '\u2097', m: '\u2098', p: '\u209A', s: '\u209B', t: '\u209C' };
+  const LATEX_PLAIN = /[A-Za-z0-9 +=\-<>()[\],.\/:;!'?|]/;
+  const has = (table, key) => Object.prototype.hasOwnProperty.call(table, key);
+  // A braced group: [its text, the index after it], or null when it does not close or holds
+  // something that cannot be drawn.
+  function latexGroup(s, i) {
+    let depth = 0, j = i;
+    for (; j < s.length; j++) {
+      if (s[j] === '{') depth++;
+      else if (s[j] === '}') { depth--; if (!depth) break; }
+    }
+    if (depth) return null;
+    const inner = latexPart(s.slice(i + 1, j));
+    return inner == null ? null : [inner, j + 1];
+  }
+  // The text of a piece of math made only of plain characters, known commands and groups.
+  // null when it holds anything else, so that the whole span can be left as written.
+  function latexPart(s) {
+    let out = '';
+    for (let i = 0; i < s.length;) {
+      const ch = s[i];
+      if (ch === '{') { const g = latexGroup(s, i); if (!g) return null; out += g[0]; i = g[1]; continue; }
+      if (ch === '^' || ch === '_') {
+        let arg, next = i + 1;
+        if (s[next] === '{') { const g = latexGroup(s, next); if (!g) return null; arg = g[0]; next = g[1]; }
+        else if (next < s.length) arg = s[next++];
+        if (!arg) return null;
+        const table = ch === '^' ? LATEX_SUPER : LATEX_SUB;
+        for (const c of arg) { if (!has(table, c)) return null; out += table[c]; }
+        i = next; continue;
+      }
+      if (ch === '\\') {
+        const m = /^([A-Za-z]+|.)/.exec(s.slice(i + 1));
+        if (!m) return null;
+        const name = m[1];
+        const after = i + 1 + name.length;
+        if (name === 'text' || name === 'mathrm' || name === 'mathbf' || name === 'mathit' || name === 'operatorname' || name === 'sqrt' || name === 'overline' || has(LATEX_ACCENTS, name)) {
+          if (s[after] !== '{') return null;
+          const g = latexGroup(s, after);
+          if (!g) return null;
+          out += (name === 'sqrt' ? '\u221A(' : '') + g[0] + (name === 'sqrt' ? ')' : '') + (LATEX_ACCENTS[name] || '');
+          i = g[1]; continue;
+        }
+        if (has(LATEX_SYMBOLS, name)) { out += LATEX_SYMBOLS[name]; i = after; continue; }
+        if (name === ',' || name === ':') { out += '\u2009'; i = after; continue; }
+        if (name === ';' || name === ' ') { out += ' '; i = after; continue; }
+        if (name === '{' || name === '}' || name === '%' || name === '&' || name === '_' || name === '#' || name === '$') { out += name; i = after; continue; }
+        return null;
+      }
+      if (LATEX_PLAIN.test(ch)) { out += ch; i++; continue; }
+      return null;
+    }
+    return out;
+  }
+  // One line outside code: inline code passes whole; $...$ needs a backslash command inside it
+  // (so prices and dollars in prose are never mistaken for math); \(...\) always counts.
+  function latexLine(line) {
+    let out = '', i = 0;
+    while (i < line.length) {
+      const ch = line[i];
+      if (ch === '`') {
+        const run = /^`+/.exec(line.slice(i))[0];
+        const close = line.indexOf(run, i + run.length);
+        if (close === -1) return out + line.slice(i);
+        out += line.slice(i, close + run.length);
+        i = close + run.length;
+        continue;
+      }
+      let body, end, step;
+      if (ch === '$' && line[i + 1] === '$') {   // display math: left as written
+        const close = line.indexOf('$$', i + 2);
+        if (close === -1) return out + line.slice(i);
+        out += line.slice(i, close + 2);
+        i = close + 2;
+        continue;
+      }
+      if (ch === '$') {
+        end = line.indexOf('$', i + 1);
+        body = end === -1 ? '' : line.slice(i + 1, end);
+        step = 1;
+        if (end === -1 || body.length < 2 || /\s/.test(body[0]) || /\s/.test(body[body.length - 1]) || body.indexOf('\\') === -1) { out += ch; i++; continue; }
+      } else if (ch === '\\' && line[i + 1] === '(') {
+        end = line.indexOf('\\)', i + 2);
+        body = end === -1 ? '' : line.slice(i + 2, end);
+        step = 2;
+        if (end === -1) { out += ch; i++; continue; }
+      } else { out += ch; i++; continue; }
+      const converted = body.indexOf('`') === -1 ? latexPart(body) : null;
+      if (converted == null) { out += ch; i++; continue; }
+      out += converted;
+      i = end + step;
+    }
+    return out;
+  }
+  function latex(text) {
+    const src = String(text == null ? '' : text);
+    if (src.indexOf('$') === -1 && src.indexOf('\\(') === -1) return src;
+    const lines = src.split('\n');
+    let fence = null;
+    for (let n = 0; n < lines.length; n++) {
+      const line = lines[n];
+      const mark = /^ {0,3}(`{3,}|~{3,})/.exec(line);
+      if (fence) {
+        if (mark && mark[1][0] === fence[0] && mark[1].length >= fence.length && !line.slice(mark[0].length).trim()) fence = null;
+        continue;   // inside a code block: every line passes as written
+      }
+      if (mark) { fence = mark[1]; continue; }
+      lines[n] = latexLine(line);
+    }
+    return lines.join('\n');
+  }
+
+
   // ---------- Display filters (display-only regex rules) ----------
   // config/display-filters.txt, one rule per line: /pattern/flags => replacement
   // (JS regex flavor; replacement supports $1 backrefs; bare /pattern/flags = delete).
@@ -539,5 +668,6 @@
     displayFilters: { parse: parseDisplayFilters },
     colors: { bank: COLOR_BANK, names: COLOR_NAMES, everyday: COLOR_EVERYDAY, pattern: colorPattern, isColorHere, hexToRgb, inkTint, glowTint, glowTintRgb, eventTint, contrastRatio },
     smartQuotes,
+    latex,
   };
 });

@@ -58,4 +58,5 @@ export default async function (b) {
 
 The workbench has its own ports (CDP 9236, CLI 7336, mock 7394) and a throwaway profile in the temp folder, staged like the e2e profile. It stops only the processes it started, matched by those ports; it never reaches the installed app, a lab window, or the shared lab profile.
 
+Never change the emulated viewport of a running session. In Electron 31 a live change of the emulated size, or of the pixel density, crashes the page process (an access violation), and the next command quietly restarts the app. A size belongs in a launch, set before anything is drawn. Starting the app at a real pixel density of 2 or 3 is fine.
 The check goes into the suite once its scratch run has printed the values it asserts. `npm run test:all` then runs once at the end of a piece of work and once before a release, not while a check is being written.

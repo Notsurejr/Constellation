@@ -8,6 +8,10 @@ Constellation can show pages the model writes for you: a page, a scene, a chart 
 
 - **Artifacts (opt-in).** Pages the model writes inside a reply: ask for a page, a scene, a chart or a tool and it arrives as a live page drawn in the reply, opened by a click into a full preview. The page runs sealed: its own scheme, no network, no storage, no reach into the app, your files or your keys. Off by default and never on by surprise: with the switch off the model is never told, and the note that tells it rides your newest message only, so the system prompt and the cached conversation never change. Later turns carry a single line in the page's place instead of its code; tick "Include code in my next message" to send it once when you want a change. Settings → Generation → Artifacts holds the look (the page, or a compact card), the switch (per chat, or one-shot) and open-automatically. A page is drawn only while it is on screen, and "What was sent" lists the newest turn as named blocks: your message, lore, project instructions, the artifacts note, any ticked code.
 
+### Changed
+
+- **LaTeX symbols in prose.** Arrows, Greek letters and operators that a model writes as LaTeX (`$\rightarrow$`, `$\alpha \ge 2$`) are drawn as real characters. It is display only: a symbol that is not on the list, and all code, stay exactly as written.
+
 ### Hardened
 
 - Browser permission requests are denied app-wide, a frame may only load the app's own page or an artifact document, and nothing a page contains is ever parsed as markup in the app.
