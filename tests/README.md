@@ -28,3 +28,34 @@ Three layers, all wired to npm scripts. No test-framework dependencies — `node
 module the unit suite may import besides the UMD/CommonJS modules that already exported
 themselves (`engines.js`, `compose.js`, `cardcompile.js`, `mdexport.js`). Everything else
 (needs DOM or Electron) is covered by e2e/chaos.
+
+## Workbench
+
+The full suite is the release gate: it boots the app and runs everything, which makes it a costly place to learn that a new check has a wrong id or a miscounted number. A check that needs the real app is written first against the workbench, where the app stays up and a run takes seconds:
+
+```bash
+node tests/bench.mjs up                    # boot the real app and leave it running
+node tests/bench.mjs run scratch.mjs       # run a scratch script against it
+node tests/bench.mjs eval "<expression>"   # ask the running app one question
+node tests/bench.mjs status                # running or not; whether the app code changed
+node tests/bench.mjs down
+```
+
+A scratch script prints what it sees, and the expected values of the real check are copied from that print, never from a reading of the code. A failed check prints the comparison and the line it failed on, saves a screenshot, and the app stays up for a follow-up question. When the app's code changes, the next command restarts the app by itself, so a run never reads stale files.
+
+Any `.mjs` file with a default export is a script:
+
+```js
+export default async function (b) {
+  const { app, t, is } = b;
+  const n = await app.ev(`document.querySelectorAll('#messages .msg').length`);
+  console.log('messages: ' + n);   // look first: this is the value the real check will assert
+  await t('a short name', async () => { is(n, 0); });
+}
+```
+
+`b` also offers `truthy(value, note)`, `assert`, `shot(name)`, `sendAndWait(text)` (one send through the mock, waited to the end of the reply; a refused or failed send is thrown with the app's own reason), `reload()` and `errors`.
+
+The workbench has its own ports (CDP 9236, CLI 7336, mock 7394) and a throwaway profile in the temp folder, staged like the e2e profile. It stops only the processes it started, matched by those ports; it never reaches the installed app, a lab window, or the shared lab profile.
+
+The check goes into the suite once its scratch run has printed the values it asserts. `npm run test:all` then runs once at the end of a piece of work and once before a release, not while a check is being written.
