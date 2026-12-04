@@ -319,7 +319,7 @@ ipcMain.handle('connections:save', async (_e, payload) => {
     // Deleted connections drop their vault entries.
     for (const p of (prev.list || [])) if (!list.some((c) => c.id === p.id)) storeKey(p.id, '');
     // The active connection keeps settings.txt's base_url/model in sync so every existing
-    // consumer (chat sends, tokenizer, CLI, craft, presets) keeps working unchanged. The
+    // consumer (chat sends, tokenizer, CLI, presets) keeps working unchanged. The
     // KEY never syncs into settings.txt — the vault is the single key store; chat:stream
     // resolves it there (with settings.txt as the legacy fallback for untouched setups).
     const act = list.find((c) => c.id === active);
@@ -1113,18 +1113,6 @@ ipcMain.handle('presets:delete', (_e, id) => {
   return { ok: true };
 });
 
-// ---------- IPC: craft journal ----------
-ipcMain.handle('craft:journal:load', () => {
-  try { return fs.readFileSync(path.join(DATA_DIR, 'craft_journal.txt'), 'utf8'); }
-  catch (e) { return ''; }
-});
-
-ipcMain.handle('craft:journal:append', (_e, line) => {
-  fs.mkdirSync(DATA_DIR, { recursive: true });
-  fs.appendFileSync(path.join(DATA_DIR, 'craft_journal.txt'), '- ' + String(line || '') + '\n', 'utf8');
-  return { ok: true };
-});
-
 // ---------- IPC: export current chat to a Markdown/text file ----------
 ipcMain.handle('export:chatMarkdown', async (_e, payload) => {
   try {
@@ -1345,7 +1333,6 @@ ipcMain.handle('backup:export', async () => {
         modes: {
           roleplay: readTextSafe(path.join(MODES_DIR, 'roleplay.txt')),
           creative: readTextSafe(path.join(MODES_DIR, 'creative.txt')),
-          craft: readTextSafe(path.join(MODES_DIR, 'craft.txt')),
         },
         phraseBans: readTextSafe(PHRASE_BANS_FILE),
         // Connections ride along KEYLESS — models and endpoints are shareable config; the
@@ -1357,7 +1344,6 @@ ipcMain.handle('backup:export', async () => {
       drafts: (() => { try { return JSON.parse(fs.readFileSync(DRAFTS_FILE, 'utf8')); } catch (e) { return {}; } })(),
       folders: (() => { try { return JSON.parse(fs.readFileSync(FOLDERS_FILE, 'utf8')) || {}; } catch (e) { return {}; } })(),
       lorebooks: readLorebooks(),
-      craftJournal: readTextSafe(path.join(DATA_DIR, 'craft_journal.txt')),
     };
     const res = await dialog.showSaveDialog({
       title: 'Backup Constellation data',
@@ -1443,14 +1429,14 @@ ipcMain.handle('backup:import', async () => {
     const confirm = await dialog.showMessageBox({
       type: 'warning', buttons: ['Restore', 'Cancel'], defaultId: 1, title: 'Restore backup',
       message: 'Restore this backup?',
-      detail: 'This OVERWRITES your current chats, settings, prompts, and craft journal with the backup. Existing chats not in the backup will be removed. This cannot be undone.',
+      detail: 'This OVERWRITES your current chats, settings and prompts with the backup. Existing chats not in the backup will be removed. This cannot be undone.',
     });
     if (confirm.response !== 0) return { ok: false, canceled: true };
     fs.mkdirSync(CONFIG_DIR, { recursive: true }); fs.mkdirSync(MODES_DIR, { recursive: true });
     if (bundle.config) {
       if (bundle.config.settings != null) fs.writeFileSync(path.join(CONFIG_DIR, 'settings.txt'), mergeKeyOnRestore(bundle.config.settings, readTextSafe(SETTINGS_FILE)), 'utf8');
       if (bundle.config.project != null) fs.writeFileSync(path.join(CONFIG_DIR, 'project.txt'), bundle.config.project, 'utf8');
-      if (bundle.config.modes) for (const k of ['roleplay', 'creative', 'craft']) if (bundle.config.modes[k] != null) fs.writeFileSync(path.join(MODES_DIR, k + '.txt'), bundle.config.modes[k], 'utf8');
+      if (bundle.config.modes) for (const k of ['roleplay', 'creative']) if (bundle.config.modes[k] != null) fs.writeFileSync(path.join(MODES_DIR, k + '.txt'), bundle.config.modes[k], 'utf8');
       if (bundle.config.phraseBans != null) fs.writeFileSync(PHRASE_BANS_FILE, bundle.config.phraseBans, 'utf8');
     }
     fs.mkdirSync(SESSIONS_DIR, { recursive: true }); clearJsonDir(SESSIONS_DIR);
@@ -1460,7 +1446,6 @@ ipcMain.handle('backup:import', async () => {
     if (bundle.drafts) fs.writeFileSync(DRAFTS_FILE, JSON.stringify(bundle.drafts, null, 2), 'utf8');
     if (bundle.folders) fs.writeFileSync(FOLDERS_FILE, JSON.stringify(bundle.folders, null, 2), 'utf8');
     if (bundle.lorebooks) writeLorebooks(bundle.lorebooks);
-    if (bundle.craftJournal != null) fs.writeFileSync(path.join(DATA_DIR, 'craft_journal.txt'), bundle.craftJournal, 'utf8');
     return { ok: true, sessions: bundle.sessions ? Object.keys(bundle.sessions).length : 0 };
   } catch (e) { return { ok: false, error: String((e && e.message) || e) }; }
 });
@@ -1732,6 +1717,8 @@ app.whenReady().then(() => {
   }
   backfillUsage();
   migrateLorebook();
+  // The writing coach is gone and nothing reads its journal any more: it is removed here, once.
+  try { fs.rmSync(path.join(DATA_DIR, 'craft_journal.txt'), { force: true }); } catch (e) { /* nothing to remove */ }
   // Artifact previews come from their own scheme with their own policy; the handler can only be
   // installed once the app is ready.
   protocol.handle(artifacts.SCHEME, (request) => artifacts.respond(request));

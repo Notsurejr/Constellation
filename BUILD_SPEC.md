@@ -6,7 +6,7 @@ A desktop application that wraps a user-supplied LLM API key and *steers, render
 
 1. **Roleplay & creative writing** — streamed chat sessions with visible, editable reasoning; immersion-grammar prose rendering; character cards and personas.
 2. **A reading environment** — the chat is typeset like a manuscript on a living night sky.
-3. **Craft mode** — a writing coach that reviews the user's own writing and accumulates lessons in a journal.
+3. **Black hole** — a branch of the chat that never happens: talk an idea through with the story in front of the model, read-only; nothing is saved and nothing joins the story.
 
 The app is a **client**, not a model: it holds no intelligence of its own. It packages, steers, and renders a model that runs on the provider's servers.
 
@@ -63,9 +63,9 @@ Constellation.chat = (function () { ... })();
 ```
 > The alias **must use `var`, not `const`**. A second `const Constellation` throws "Identifier has already been declared" and silently kills that script (§10).
 
-**Boot order** (`app.js`, on `DOMContentLoaded`): apply saved appearance → `settings.init()` → `sessions.init()` → `craft.init()` → `bookmarks.init()` → `lorebook.init()` → `cast.init()` (characters/personas) → `cliBridge.init()` → `chat.init()` → focus the input.
+**Boot order** (`app.js`, on `DOMContentLoaded`): apply saved appearance → `settings.init()` → `sessions.init()` → `blackhole.init()` → `bookmarks.init()` → `lorebook.init()` → `cast.init()` (characters/personas) → `cliBridge.init()` → `chat.init()` → focus the input.
 
-**Renderer modules** (`src/js/`): `app` (boot), `chat` (conversation, attachments, reasoning), `compose` (pure request assembly: system message, macros, project fence, lore section, sliding window — extracted from chat), `sculpt` (per-message editing via hooks: edit-and-resend, sculpt, reasoning steering, regen variants, fork, copy), `stream` (send→wire→reveal via hooks: watchdog, typewriter pump, streaming ink, finish-render — extracted from chat), `settings`, `sessions` (sidebar + chat-import UI), `craft`, `characters` (Cast panel + start-chat compile), `cardcompile` (pure card→prompt engine), `chatimport` (pure chat-export parser: Anthropic / ChatGPT / AI Studio / SillyTavern / Constellation backups / markdown dialects), `lorebook` (panel), `engines` (shared lore/ban engine: BM25 + cosine + budget), `md` (markdown + immersion grammar + sanitizer), `bookmarks` (Story Constellations), `constellations` + `story-sky` (sky map / mood weather), `chronicle`, `mood`, `sigils`, `colorfx` (color-word tinting), `starfield`, `cli-bridge` (lab relay).
+**Renderer modules** (`src/js/`): `app` (boot), `chat` (conversation, attachments, reasoning), `compose` (pure request assembly: system message, macros, project fence, lore section, sliding window — extracted from chat), `sculpt` (per-message editing via hooks: edit-and-resend, sculpt, reasoning steering, regen variants, fork, copy), `stream` (send→wire→reveal via hooks: watchdog, typewriter pump, streaming ink, finish-render — extracted from chat), `settings`, `sessions` (sidebar + chat-import UI), `blackhole`, `characters` (Cast panel + start-chat compile), `cardcompile` (pure card→prompt engine), `chatimport` (pure chat-export parser: Anthropic / ChatGPT / AI Studio / SillyTavern / Constellation backups / markdown dialects), `lorebook` (panel), `engines` (shared lore/ban engine: BM25 + cosine + budget), `md` (markdown + immersion grammar + sanitizer), `bookmarks` (Story Constellations), `constellations` + `story-sky` (sky map / mood weather), `chronicle`, `mood`, `sigils`, `colorfx` (color-word tinting), `starfield`, `cli-bridge` (lab relay).
 
 ---
 
@@ -80,13 +80,13 @@ Constellation/
 ├── mdexport-test.js          # unit tests for the above — `node mdexport-test.js`
 ├── cli.js                    # repo-root dev/lab tool: offline inspectors + prompt-lab commands
 ├── src/
-│   ├── index.html            # the app screen + overlays (settings, craft, lorebook, cast…)
+│   ├── index.html            # the app screen + overlays (settings, black hole, lorebook, cast…)
 │   ├── lib/marked.umd.js     # vendored markdown parser (local <script>)
 │   ├── fonts/                # bundled reading fonts (OFL): Literata, Newsreader, Lora, Atkinson
 │   ├── styles/{theme,app}.css
 │   └── js/                   # the 22 renderer modules listed in §2
 ├── config/                   # shipped defaults (modes + project text are packaged)
-│   ├── modes/{roleplay,creative,craft}.txt
+│   ├── modes/{roleplay,creative}.txt
 │   ├── project.txt
 │   └── settings.example.txt  # reference copy only — never packaged, never read at runtime
 ├── data/                     # default data seeds (first run only, never overwritten)
@@ -106,7 +106,7 @@ All writable state lives in the OS user-data folder — **never inside the read-
 │   ├── connections.json      # named connections: endpoint + editable model lists (+ provider pins) — keyless, shareable
 │   ├── keys.json             # per-connection API keys, ENCRYPTED (DPAPI via safeStorage) — machine-bound, never in backups
 │   ├── project.txt           # per-project standing instructions (ride the newest user turn at send time)
-│   ├── modes\*.txt           # system prompts per mode (roleplay/creative/craft)
+│   ├── modes\*.txt           # system prompts per mode (roleplay/creative)
 │   ├── personas.json         # Cast personas (name + description, one default)
 │   └── phrase_bans.txt       # find = replace rules applied post-generation
 ├── data\
@@ -117,7 +117,6 @@ All writable state lives in the OS user-data folder — **never inside the read-
 │   ├── bookmarks.json        # Story Constellations (bookmark stars)
 │   ├── chronicle.json        # per-chat reader-reference facts
 │   ├── folders.json          # sidebar folders
-│   ├── craft_journal.txt     # accumulated craft takeaways
 │   └── drafts.json           # per-chat composer drafts
 ├── window-state.json         # last window size
 ├── cli-server.json           # per-launch CLI bridge token (when cli_server on)
@@ -161,7 +160,7 @@ Grouped; the renderer can call **only** these:
 - **Lore:** `loadLorebooks` `saveLorebooks` `embedTexts`
 - **Cast:** `importCharacters` `importCharacterFiles` `listCharacters` `deleteCharacter` `loadPersonas` `savePersonas`
 - **Reading layer:** `loadBookmarks` `addBookmark` `removeBookmark` `loadChronicle` `saveChronicle` `captureChronicle` `cancelChronicle` `onChronicleProgress` `loadFolders` `saveFolder` `deleteFolder` `toggleFolder`
-- **Presets/craft:** `listPresets` `loadPreset` `savePreset` `deletePreset` `loadCraftJournal` `appendCraftJournal`
+- **Presets:** `listPresets` `loadPreset` `savePreset` `deletePreset`
 - **I/O:** `exportChatMarkdown` `tokenizerCount` `writeClipboard` `backupExport` `backupExportMarkdown` `backupRestore`
 - **Streaming/CLI:** `chatStream(messages, opts, {onChunk,onDone,onError,onRetry,onThink})` `cancelStream` `onCliReq` `sendCliRes`
 

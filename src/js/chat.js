@@ -1916,6 +1916,7 @@ Constellation.chat = (function () {
     opts.castMacros = false;   // macros are a cast-chat feature; a fresh chat never substitutes
     opts.artifacts = false;   // the per-chat Artifacts switch never carries into a fresh chat
     if (window.Constellation && window.Constellation.artifacts) window.Constellation.artifacts.sweep();
+    if (window.Constellation && window.Constellation.blackhole) window.Constellation.blackhole.sweep();   // a new chat: the branch never happened
     pendingFiles = [];
     lastRequest = null;   // the inspector shows per-chat sends; switching chats clears it
     lastUsageCache = null;   // cache accounting is per-chat too
@@ -1990,7 +1991,7 @@ Constellation.chat = (function () {
   // The active chat's instructions — Settings reads these so the editors show what THIS chat uses.
   function getPrompts() { return { roleplay: roleplayPrompt, project: projectInstructions, systemFiles, projectFiles, projectFenceTag, cardReinject, cardReinjectAt }; }
 
-  // The active chat's generation settings — Settings + Craft read these so they reflect THIS chat.
+  // The active chat's generation settings — Settings reads these so they reflect THIS chat.
   function getOptions() { return Object.assign({}, opts); }
 
   // The per-chat gen bundle that gets persisted with the session. ONLY the model is per-chat —
@@ -2018,11 +2019,6 @@ Constellation.chat = (function () {
     return conversation.filter(function (m) { return m.role !== 'system'; }).slice(-(n || 200)).map(function (m) { return { role: m.role, content: m.content || '' }; });
   }
 
-  // All of the user's typed messages in the current chat (used by Craft review).
-  function getUserWriting() {
-    return conversation.filter((m) => m.role === 'user').map((m) => m.content).join('\n\n');
-  }
-
   // Restore / clear the composer draft (used when switching chats).
   function setDraft(text) {
     inputEl.value = text || '';
@@ -2045,5 +2041,5 @@ Constellation.chat = (function () {
     }
   }
 
-  return { init, rerenderAllBodies, proseText, setPrompts, getPrompts, getOptions, persist, setOptions, setActiveLore, setPhraseBans, setDraft, scrollToMatch, scrollToMessage, refreshBookmarkGlyphs, reset, loadSession, getUserWriting, recentMessages, getState, testRetrieve, testBans, dryRun, applyDialogue, loreBench, displayFiltersRules, toggleDisplayFilter, reloadDisplayFilters, renderBodyHTML, enhanceCodeBlocks, attachFiles: (files) => handleFiles(files), testCompose: (list) => { const o = Object.assign({}, opts); if (window.Constellation && Constellation.artifacts && Constellation.artifacts.enabled()) o.tailBlocks = Constellation.artifacts.tailBlocks(); return compose.toApiMessages(o, projectInstructions, null, list || conversation); } };   // bare call = the live conversation (probe convention)
+  return { init, rerenderAllBodies, proseText, setPrompts, getPrompts, getOptions, getLastRequest: () => lastRequest, persist, setOptions, setActiveLore, setPhraseBans, setDraft, scrollToMatch, scrollToMessage, refreshBookmarkGlyphs, reset, loadSession, recentMessages, getState, testRetrieve, testBans, dryRun, applyDialogue, loreBench, displayFiltersRules, toggleDisplayFilter, reloadDisplayFilters, renderBodyHTML, enhanceCodeBlocks, attachFiles: (files) => handleFiles(files), testCompose: (list) => { const o = Object.assign({}, opts); if (window.Constellation && Constellation.artifacts && Constellation.artifacts.enabled()) o.tailBlocks = Constellation.artifacts.tailBlocks(); return compose.toApiMessages(o, projectInstructions, null, list || conversation); } };   // bare call = the live conversation (probe convention)
 })();

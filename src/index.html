@@ -26,7 +26,7 @@
         <button class="icon-btn" id="lorebookBtn" title="Lorebook — keyword-triggered world context"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l2.2 6.8L21 12l-6.8 2.2L12 21l-2.2-6.8L3 12l6.8-2.2z"/></svg></button>
         <button class="icon-btn art-switch-top" id="artifactBtn" type="button" title="Artifacts" aria-label="Artifacts" aria-pressed="false" hidden><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M3.5 9h17"/><path d="M7 6.8h.01M9.4 6.8h.01"/></svg></button>
         <button class="icon-btn" id="castBtn" title="Cast — character cards & personas"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 18h16"/><path d="M5 15.5L3.5 8l5 3L12 5l3.5 6 5-3L19 15.5z"/></svg></button>
-        <button class="icon-btn" id="craftBtn" title="Craft — writing coach"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 3a2.85 2.85 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5z"/></svg></button>
+        <button class="icon-btn" id="blackholeBtn" title="Black hole — a branch of this chat that never happened" aria-label="Black hole"><svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><circle cx="12" cy="12" r="4" fill="currentColor"/><ellipse cx="12" cy="12" rx="10" ry="3.4" fill="none" stroke="currentColor" stroke-width="1.4" transform="rotate(-20 12 12)"/></svg></button>
         <span class="topbar-divider" aria-hidden="true"></span>
         <button class="icon-btn" id="exportBtn" title="Export this chat"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11"/><path d="M7 10l5 5 5-5"/><path d="M5 20h14"/></svg></button>
         <button class="icon-btn" id="shortcutsBtn" title="Keyboard shortcuts (?)"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.2 9.2a2.8 2.8 0 1 1 3.9 2.6c-.8.34-1.1.9-1.1 1.7v.3"/><path d="M12 16.8h.01"/></svg></button>
@@ -96,41 +96,30 @@
     <div class="sidebar-empty">No saved chats yet.</div>
   </aside>
 
-  <!-- Craft overlay (writing coach) -->
-  <div class="settings-overlay" id="craftOverlay">
-    <div class="settings-panel">
+  <!-- Black hole: a branch of the chat that never happened. Nothing here is saved or sent with the story. -->
+  <div class="settings-overlay" id="blackholeOverlay">
+    <div class="settings-panel blackhole-panel">
       <div class="panel-head">
-        <h2 class="lead">✒ Craft — your writing coach</h2>
-        <button class="panel-close" id="craftClose" type="button" title="Close" aria-label="Close craft">×</button>
+        <h2 class="lead"><span class="bh-glyph" aria-hidden="true"></span>Black hole</h2>
+        <button class="panel-close" id="blackholeClose" type="button" title="Close" aria-label="Close the black hole">&times;</button>
       </div>
       <div class="panel-body">
-      <div class="hint">Review your writing and turn it into lessons that build your craft over time.</div>
-
-      <div class="settings-section">
-        <div class="craft-source">
-          <button class="btn" id="craftPull" type="button">Pull my writing from current chat</button>
-          <span class="saved-tag" id="craftPulled">pulled ✓</span>
-        </div>
-        <textarea id="craftInput" class="craft-input" placeholder="Paste the writing you want reviewed — or pull it from your current chat above."></textarea>
-        <div class="settings-actions">
-          <button class="btn" id="craftAnalyze" type="button">Analyze</button>
-        </div>
+        <div class="hint">A branch of this chat that never happened. Talk an idea through, try a line, ask anything: nothing here is saved, nothing joins the story, and it is gone when you restart or switch chats.</div>
+        <div class="bh-thread" id="bhThread" aria-live="polite"></div>
       </div>
-
-      <div class="settings-section" id="craftResultSection" hidden>
-        <h2>Review</h2>
-        <div class="craft-result" id="craftResult"><div class="body"></div></div>
-      </div>
-
-      <div class="settings-section">
-        <h2>Craft journal</h2>
-        <div class="hint">Accumulated takeaways from every review.</div>
-        <div class="craft-journal" id="craftJournal">No lessons yet.</div>
-      </div>
-      </div>
-      <div class="panel-foot">
-        <div class="settings-actions">
-          <button class="btn ghost" id="closeCraft" type="button">Close</button>
+      <div class="panel-foot blackhole-foot">
+        <textarea id="bhInput" class="bh-input" rows="2" placeholder="Write anything. It falls in and never gets out. (Enter to send, Shift+Enter for a new line)"></textarea>
+        <div class="bh-row">
+          <span class="bh-cost" id="bhCost"></span>
+          <label class="bh-level">Thinking <select id="bhThinking" class="top-model" title="The thinking level of this thread only; the story's settings are not touched">
+            <option value="off">Off</option>
+            <option value="low">Low</option>
+            <option value="medium">Medium</option>
+            <option value="high">High</option>
+            <option value="max">Max</option>
+          </select></label>
+          <button class="btn ghost" id="bhClear" type="button" title="Empty the thread">Clear</button>
+          <button class="btn" id="bhSend" type="button" title="Send (Enter)">Send</button>
         </div>
       </div>
     </div>
@@ -610,7 +599,7 @@
         <div class="settings-pane" data-pane="system">
       <div class="settings-section">
         <h2>Data</h2>
-        <div class="hint">Back up everything — chats, settings, prompts, and the craft journal — to one file, or restore from one. (Restore overwrites current data.)</div>
+        <div class="hint">Back up everything — chats, settings and prompts — to one file, or restore from one. (Restore overwrites current data.)</div>
         <div class="hint" id="backupDate"></div>
         <div class="settings-actions" style="justify-content:flex-start">
           <button class="btn" id="backupBtn" type="button">Backup</button>
@@ -861,7 +850,7 @@
   <script src="js/chat.js"></script>
   <script src="js/settings.js"></script>
   <script src="js/sessions.js"></script>
-  <script src="js/craft.js"></script>
+  <script src="js/blackhole.js"></script>
   <script src="js/bookmarks.js"></script>
   <script src="js/lorebook.js"></script>
   <script src="js/cli-bridge.js"></script>

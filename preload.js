@@ -70,8 +70,6 @@ contextBridge.exposeInMainWorld('api', {
   savePreset: (data) => ipcRenderer.invoke('presets:save', data),
   deletePreset: (id) => ipcRenderer.invoke('presets:delete', id),
 
-  loadCraftJournal: () => ipcRenderer.invoke('craft:journal:load'),
-  appendCraftJournal: (line) => ipcRenderer.invoke('craft:journal:append', line),
 
   exportChatMarkdown: (payload) => ipcRenderer.invoke('export:chatMarkdown', payload),
   tokenizerCount: (messages) => ipcRenderer.invoke('tokenizer:count', messages),

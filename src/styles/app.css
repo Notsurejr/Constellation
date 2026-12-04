@@ -2018,46 +2018,8 @@ select option { background: #0b0e16; color: var(--text); }
 
 /* Floating "Zen" pill — the explicit signal that Zen is on; click it to exit. */
 
-/* ---------- Craft (writing coach) ---------- */
+/* ---------- Top bar ---------- */
 .topbar-right { display: flex; align-items: center; gap: 12px; }
-.craft-source { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
-.craft-input {
-  width: 100%;
-  min-height: 180px;
-  resize: vertical;
-  padding: 12px;
-  border-radius: 10px;
-  border: 1px solid var(--panel-border);
-  background: rgba(0,0,0,0.4);
-  color: var(--text);
-  font-family: var(--font-prose);
-  font-size: 14px;
-  line-height: 1.6;
-  outline: none;
-}
-.craft-input:focus { border-color: var(--accent-dim); box-shadow: var(--glow); }
-.craft-result {
-  padding: 14px;
-  border-radius: var(--radius);
-  border: 1px solid var(--panel-border);
-  background: rgba(0,0,0,0.3);
-  font-size: 14px;
-  line-height: 1.65;
-  white-space: pre-wrap;
-  min-height: 40px;
-}
-.craft-journal {
-  max-height: 220px;
-  overflow-y: auto;
-  padding: 12px;
-  border-radius: 10px;
-  border: 1px solid var(--panel-border);
-  background: rgba(0,0,0,0.3);
-  color: var(--text-dim);
-  font-size: 13px;
-  line-height: 1.7;
-  white-space: pre-wrap;
-}
 
 /* ---------- Immersion grammar — typographic registers inside message prose ---------- */
 /* Split field: origin/self flush-left italic; present/other flush-right bold. */
@@ -3143,3 +3105,32 @@ input[type="radio"], input[type="checkbox"] { accent-color: var(--accent); }
 /* The base display styles of these two override the hidden attribute (the app convention:
    such elements carry their own [hidden] rule). Off = the switch leaves the top bar entirely. */
 .art-switch-top[hidden], .artifact-version[hidden] { display: none; }
+
+/* ============================================================
+   BLACK HOLE: a branch of the chat that never happened
+   A panel in the overlay family: the thread scrolls in the body, the composer sits in the foot.
+   ============================================================ */
+#blackholeBtn svg { display: block; }
+.blackhole-panel { width: min(880px, 100%); max-height: 88vh; }
+.bh-glyph { display: inline-block; width: 15px; height: 15px; margin-right: 9px; border-radius: 50%; vertical-align: -2px;
+  background: radial-gradient(circle, #000 0 36%, var(--accent) 44%, transparent 62%); box-shadow: 0 0 10px var(--accent-40); }
+.bh-thread { min-height: 140px; }
+.bh-empty { padding: 44px 16px; text-align: center; color: var(--text-faint); font: 14px/1.6 var(--font-ui); }
+.bh-turn { margin: 0 0 14px; padding: 12px 16px 13px; border: 1px solid var(--panel-border); border-radius: 10px; background: rgba(0, 0, 0, 0.26); }
+.bh-label { margin: 0 0 6px; font: 600 10.5px/1 var(--font-ui); letter-spacing: 0.14em; text-transform: uppercase; color: var(--text-faint); }
+.bh-entry.author .bh-label { color: color-mix(in srgb, var(--accent) 70%, transparent); }
+.bh-text { white-space: pre-wrap; font: 15px/1.6 var(--font-prose); color: var(--text); }
+.bh-entry.model { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--panel-border); }
+.bh-entry.model .bh-label { color: var(--accent); }
+.bh-entry.model .body.md { min-height: 1.4em; font-size: calc(15px * var(--font-scale, 1)); line-height: 1.65; }
+.bh-entry.model .body.md > :last-child { margin-bottom: 0; }
+.bh-think { margin: 0 0 10px; }
+.bh-error { margin-top: 6px; color: var(--danger); font: 13px/1.5 var(--font-ui); }
+.blackhole-foot { display: block; }
+.bh-input { display: block; width: 100%; min-height: 58px; max-height: 200px; box-sizing: border-box; resize: vertical; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--panel-border); background: rgba(0, 0, 0, 0.4); color: var(--text); font-family: var(--font-prose); font-size: 14px; line-height: 1.6; outline: none; }
+.bh-input:focus { border-color: var(--accent-dim); box-shadow: var(--glow); }
+.bh-row { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
+.bh-cost { flex: 1; min-width: 0; font: 12px/1.5 var(--font-ui); color: var(--text-faint); }
+.bh-level { display: inline-flex; align-items: center; gap: 7px; font: 12.5px var(--font-ui); color: var(--text-dim); white-space: nowrap; }
+.bh-level select { font-size: 12.5px; }
+#bhSend.stop { border-color: var(--accent-40); color: var(--accent); }

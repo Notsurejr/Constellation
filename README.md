@@ -75,7 +75,7 @@ Constellation is a desktop home for long-form AI-assisted writing. Bring your ow
 
 **Bring your history.** The chat importer converts exports from Claude, ChatGPT, Gemini, SillyTavern, and other platforms into native Constellation sessions — JSON or markdown, single chats or whole batches, with thinking blocks preserved or stripped (your pick). Preview every turn before it lands, set the title, swap roles if the exporter had them backwards, or type custom speaker markers for formats nobody's heard of. Dropping an export onto the prompt box attaches it as reference context instead — both paths work.
 
-**And the practical bits.** Image and audio input for vision and audio models, collapsible preserved thinking, a reasoning-effort dial, folders, pinned and hidden chats, full-text search, drafts, a writing coach with a craft journal, a context meter that shows exactly what was sent, and a display-filter system that quietly rewrites the model's output on screen without touching what's stored.
+**And the practical bits.** Image and audio input for vision and audio models, collapsible preserved thinking, a reasoning-effort dial, folders, pinned and hidden chats, full-text search, drafts, a black hole for ideas that must never reach the story, a context meter that shows exactly what was sent, and a display-filter system that quietly rewrites the model's output on screen without touching what's stored.
 
 ---
 
@@ -118,14 +118,14 @@ You need two things: the installer and an API key.
 | **Story Constellations** | Every chat is a constellation · stars = bookmarks · margin pattern with hover previews + jump · Sky map of all stories |
 | **Lorebooks** | Titled collection · per-chat enable/disable · trigger words with `+must`/`-never` operators and `[[pickups]]` · smart passage retrieval (BM25 + optional on-device semantic matching) · priority, depth injection, linger and cooldown · attach files to entries · the test bench shows exactly what fires and why |
 | **Instructions** | Per-chat system + project prompts (injectable at depth) · presets · file attachments as context · attachment context controls (hide from the model without regenerating, or delete) · depth injection for lore and instructions |
-| **Writing tools** | Sculpt mode · reasoning steering · phrase bans & substitutions · display filters (regex rules applied to the screen only) · variant takes ‹ n/m › · forks with lineage links · bookmarks · craft coach + journal |
+| **Writing tools** | Sculpt mode · reasoning steering · phrase bans & substitutions · display filters (regex rules applied to the screen only) · variant takes ‹ n/m › · forks with lineage links · bookmarks |
 | **Media** | Image input for vision models · audio input for audio-understanding models · thumbnails and chips in chat |
 | **Exports** | Obsidian-friendly Markdown per chat (callout turns, folded thinking, sculpted marks, model stamps) · Markdown backup: one dated .md per chat · JSON backup/restore for everything |
 | **Reading** | Selectable fonts (Literata, Newsreader, Lora, Atkinson Hyperlegible) · line-height control · optional prose-measure cap (~75/90 characters per line) · word-wrap defaults for code panes |
 | **Connection** | GLM (Coding plan / General) · OpenRouter · Gemini · any OpenAI-compatible base URL + custom model ID · thinking effort mapped per provider |
 | **Organize** | Folders · pinned chats · hidden chats · full-text search with jump-to-match · drafts per chat · lifetime token usage per chat |
 | **The sky** | Color-word tints in prose (223 names) · margin glows + cosmic events (toggleable) · mood-weather starfield · parallax · twinkle & density controls |
-| **For tinkerers** | Opt-in localhost CLI server + `cli.js` — offline data inspection *and* a prompt lab (`dry --probe … --system-file candidate.txt` iterates system prompts statelessly, thinking digest included) · theme/star colors in plain CSS · three-layer test suite (unit / e2e / chaos — 243 checks) |
+| **For tinkerers** | Opt-in localhost CLI server + `cli.js` — offline data inspection *and* a prompt lab (`dry --probe … --system-file candidate.txt` iterates system prompts statelessly, thinking digest included) · theme/star colors in plain CSS · three-layer test suite (unit / e2e / chaos — 250 checks) |
 
 **Keyboard:** `Enter` send · `Shift+Enter` newline · `Esc` close panel · `?` cheat sheet.
 
@@ -153,7 +153,7 @@ Constellation is a client around **your** key. Nothing is sent anywhere except y
 %AppData%\constellation\
 ├── config\    settings.txt, phrase_bans.txt, project.txt, modes\ (your prompts)
 └── data\      sessions\ (chats), lorebooks.json, chronicle.json, presets\,
-               bookmarks.json, craft_journal.txt, drafts.json, folders.json
+               bookmarks.json, drafts.json, folders.json
 ```
 
 Copy that folder to back up; delete it to fully reset. The in-app **Backup** button bundles everything into one JSON file. Semantic matching (optional, off by default) runs a local embedding model — your lore never leaves the machine for it.
@@ -177,8 +177,8 @@ Stack: Electron + vanilla JS (no build step), `marked` for markdown, `@huggingfa
 Three layers, no test-framework dependencies — `node:test` and `node:assert/strict` only, Node 20+.
 
 ```bash
-npm run test:unit    # 128 pure-Node tests — engines, compose, card compiler, parser, settings, appearance math, artifact sandbox, workbench
-npm run test:e2e     # 89 end-to-end checks — boots the real app, drives it over CDP
+npm run test:unit    # 133 pure-Node tests — engines, compose, card compiler, parser, settings, appearance math, artifact sandbox, workbench
+npm run test:e2e     # 91 end-to-end checks — boots the real app, drives it over CDP
 npm run test:chaos   # 26 hostile-input checks — XSS, corrupt files, broken network
 npm run test:all     # all three
 ```
