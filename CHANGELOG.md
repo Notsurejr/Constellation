@@ -1,12 +1,12 @@
 # Changelog
 
-## v0.12.11 — Vitrine
+## v0.12.12 — Event Horizon
 
-Constellation can show pages the model writes for you: a page, a scene, a chart or a little tool, drawn live inside the reply and opened by a click into a sealed preview. Opt-in, and off until you turn it on.
+A place to talk things through with the model without touching the story, LaTeX symbols drawn as real characters, and the writing coach retired.
 
 ### New
 
-- **Artifacts (opt-in).** Pages the model writes inside a reply: ask for a page, a scene, a chart or a tool and it arrives as a live page drawn in the reply, opened by a click into a full preview. The page runs sealed: its own scheme, no network, no storage, no reach into the app, your files or your keys. Off by default and never on by surprise: with the switch off the model is never told, and the note that tells it rides your newest message only, so the system prompt and the cached conversation never change. Later turns carry a single line in the page's place instead of its code; tick "Include code in my next message" to send it once when you want a change. Settings → Generation → Artifacts holds the look (the page, or a compact card), the switch (per chat, or one-shot) and open-automatically. A page is drawn only while it is on screen, and "What was sent" lists the newest turn as named blocks: your message, lore, project instructions, the artifacts note, any ticked code.
+- **Black hole.** A branch of the chat that never happens. Open it from the top bar, where the writing coach used to be, write anything, and the model answers with the story in front of it, read-only. Each turn sends the story exactly as it was last sent, so the provider’s cache serves it again, then the lines of that thread and your new line as plain messages: nothing is added, no note and no prefill. If you want the model to step out of the story and answer as itself, say so in your line. Nothing here is saved, nothing joins the story’s context, and the thread is gone when the app restarts or you switch chats. The thread has its own thinking level, and a cost line shows the size of the story and of the thread.
 
 ### Removed
 
@@ -15,6 +15,18 @@ Constellation can show pages the model writes for you: a page, a scene, a chart 
 ### Changed
 
 - **LaTeX symbols in prose.** Arrows, Greek letters and operators that a model writes as LaTeX (`$\rightarrow$`, `$\alpha \ge 2$`) are drawn as real characters. It is display only: a symbol that is not on the list, and all code, stay exactly as written.
+
+The automated test suite now runs 250 checks (133 unit, 91 end-to-end, 26 chaos).
+
+Upgrading is safe: chats, settings, keys, lorebooks and panes keep their state.
+
+## v0.12.11 — Vitrine
+
+Constellation can show pages the model writes for you: a page, a scene, a chart or a little tool, drawn live inside the reply and opened by a click into a sealed preview. Opt-in, and off until you turn it on.
+
+### New
+
+- **Artifacts (opt-in).** Pages the model writes inside a reply: ask for a page, a scene, a chart or a tool and it arrives as a live page drawn in the reply, opened by a click into a full preview. The page runs sealed: its own scheme, no network, no storage, no reach into the app, your files or your keys. Off by default and never on by surprise: with the switch off the model is never told, and the note that tells it rides your newest message only, so the system prompt and the cached conversation never change. Later turns carry a single line in the page's place instead of its code; tick "Include code in my next message" to send it once when you want a change. Settings → Generation → Artifacts holds the look (the page, or a compact card), the switch (per chat, or one-shot) and open-automatically. A page is drawn only while it is on screen, and "What was sent" lists the newest turn as named blocks: your message, lore, project instructions, the artifacts note, any ticked code.
 
 ### Hardened
 
