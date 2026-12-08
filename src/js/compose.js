@@ -401,28 +401,21 @@ Constellation.compose = (function () {
   }
 
   // ---- Black hole: a branch of the chat that never happened ----
-  // `prefix` is the story exactly as it was last sent, so the provider's cache serves it again;
-  // `thread` is the ghost exchange so far ([{ text, reply }]). Only the first ghost turn carries
-  // the note that tells the model what this is. Nothing here is ever stored.
-  const GHOST_NOTE = [
-    'The story above is for reference only. From here on is a private conversation between the author and you, outside the story:',
-    'it never happened in the story, and none of it will be sent with the story. Answer as yourself, directly and plainly,',
-    'not in character, unless the author asks you to draft or try something in the story\u2019s voice.',
-  ].join('\n');
+  // `prefix` is the story exactly as it was last sent (plus the reply that came back after it),
+  // so the provider's cache serves it again; `thread` is the ghost exchange so far
+  // ([{ text, reply }]). Nothing is added or rewritten: no note, no wrapper, no prefill, no
+  // macro substitution. Each line goes out as a plain user message, exactly as typed.
+  // Nothing here is ever stored.
   function ghostTurn(prefix, thread, text) {
     const out = (Array.isArray(prefix) ? prefix : []).map((m) => {
       const o = { role: m.role, content: m.content };
       if (m.reasoning_content) o.reasoning_content = m.reasoning_content;   // kept as it was sent: the cache reads it
       return o;
     });
-    const last = out[out.length - 1];
-    if (last && last.role === 'user') out.push({ role: 'assistant', content: '(The story paused here, before you answered.)' });   // the alternation the providers expect
-    let noted = false;
-    let open = null;   // an author turn that got no reply: the next line continues it
+    let open = null;   // a ghost turn that got no reply: the next line continues it
     const author = (t) => {
-      if (open && out[out.length - 1] === open) { open.content += '\n\nAUTHOR: ' + t; return; }
-      open = { role: 'user', content: (noted ? '' : '<blackhole>\n' + GHOST_NOTE + '\n</blackhole>\n\n') + 'AUTHOR: ' + t };
-      noted = true;
+      if (open && out[out.length - 1] === open) { open.content += '\n\n' + t; return; }
+      open = { role: 'user', content: t };
       out.push(open);
     };
     (Array.isArray(thread) ? thread : []).forEach((t) => {
@@ -553,7 +546,7 @@ Constellation.compose = (function () {
     return sys ? [sys].concat(body) : body;
   }
 
-  return { ghostTurn: ghostTurn, GHOST_NOTE: GHOST_NOTE, ARTIFACT_LANG: ARTIFACT_LANG, ARTIFACT_NOTE: ARTIFACT_NOTE, artifactFences: artifactFences, collapseArtifacts: collapseArtifacts, splitArtifactFences: splitArtifactFences, artifactTailBlocks: artifactTailBlocks, MACRO_HINT: MACRO_HINT, lastUserIndex: lastUserIndex, estTokens: estTokens, buildSystem: buildSystem, applySendMacros: applySendMacros, composeUserContent: composeUserContent, toApiMessages: toApiMessages, trimForApi: trimForApi };
+  return { ghostTurn: ghostTurn, ARTIFACT_LANG: ARTIFACT_LANG, ARTIFACT_NOTE: ARTIFACT_NOTE, artifactFences: artifactFences, collapseArtifacts: collapseArtifacts, splitArtifactFences: splitArtifactFences, artifactTailBlocks: artifactTailBlocks, MACRO_HINT: MACRO_HINT, lastUserIndex: lastUserIndex, estTokens: estTokens, buildSystem: buildSystem, applySendMacros: applySendMacros, composeUserContent: composeUserContent, toApiMessages: toApiMessages, trimForApi: trimForApi };
 })();
 
 // Node-side export for the unit suite (additive — the browser path never touches this).

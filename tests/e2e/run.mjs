@@ -1394,6 +1394,7 @@ location.href = "${LEAK}/navigate";
   current = { name: 'N black hole', failures: 0 };
   console.log('\n== N. black hole ==');
   const GHOST_LINE = 'e2e ghost line: what if the pier burns?';
+  const GHOST_LINE_2 = 'e2e ghost line two: and if Sera lit it?';
   const bhSettle = async () => {
     for (let i = 0; i < 40; i++) { if (await app.ev(`Constellation.blackhole.busy()`)) break; await sleep(100); }
     for (let i = 0; i < 200; i++) { if (!(await app.ev(`Constellation.blackhole.busy()`))) break; await sleep(100); }
@@ -1428,24 +1429,32 @@ location.href = "${LEAK}/navigate";
       var story = (live.length === last.messages.length + 1 && newest && newest.role === 'assistant') ? last.messages.concat([newest]) : last.messages;
       var sent = Constellation.blackhole.lastRequest(); var thread = Constellation.blackhole.thread();
       return { turns: thread.length, reply: thread[0] && thread[0].reply, error: thread[0] && thread[0].error, onScreen: document.querySelectorAll('#bhThread .bh-turn').length,
-        storyLength: story.length, storyEndsWith: story[story.length - 1].role, sentLength: sent.length, sameStory: sent.slice(0, story.length).every(function (m, i) { return m.role === story[i].role && m.content === story[i].content; }),
-        ghost: String(sent[sent.length - 1].content), notes: sent.filter(function (m) { return String(m.content).indexOf('<blackhole>') !== -1; }).length,
+        storyLength: story.length, sentLength: sent.length, sameStory: sent.slice(0, story.length).every(function (m, i) { return m.role === story[i].role && m.content === story[i].content; }),
+        ghostRole: sent[sent.length - 1].role, ghost: String(sent[sent.length - 1].content), ghostKeys: Object.keys(sent[sent.length - 1]).sort().join(','),
         inspectorAt: last.at, button: document.getElementById('bhSend').textContent, cost: document.getElementById('bhCost').textContent };
     })()`);
     assert.deepEqual([r.turns, r.onScreen], [1, 1]);
     assert.ok(r.reply && !r.error, 'no reply arrived: ' + r.error);
-    const added = r.storyEndsWith === 'user' ? 2 : 1;   // a story paused on the author's message gets a stand-in reply first
-    assert.deepEqual([r.sentLength, r.sameStory, r.notes], [r.storyLength + added, true, 1], 'the request is not the story plus one exchange');
-    assert.ok(r.ghost.startsWith('<blackhole>') && r.ghost.endsWith('AUTHOR: ' + GHOST_LINE), r.ghost.slice(-60));
+    // As close to a prompt in the live chat as it gets: the story exactly as sent, then the line as typed.
+    assert.deepEqual([r.sentLength, r.sameStory, r.ghostRole, r.ghost, r.ghostKeys], [r.storyLength + 1, true, 'user', GHOST_LINE, 'content,role'], 'the request is not the story plus the plain ghost line');
     assert.equal(r.button, 'Send');
     assert.ok(/mostly cached/.test(r.cost), r.cost);
+    // A second line: the first line and its answer ride along as plain messages, nothing added.
+    await app.ev(`(function () { document.getElementById('bhInput').value = ${JSON.stringify(GHOST_LINE_2)}; document.getElementById('bhSend').click(); return true; })()`);
+    await bhSettle();
+    const r2 = await app.ev(`(function () {
+      var sent = Constellation.blackhole.lastRequest(); var thread = Constellation.blackhole.thread();
+      return { turns: thread.length, error: String((thread[1] && thread[1].error) || ''),
+        tail: sent.slice(${r.storyLength}).map(function (m) { return m.role + ':' + m.content; }) };
+    })()`);
+    assert.deepEqual(r2, { turns: 2, error: '', tail: ['user:' + GHOST_LINE, 'assistant:' + r.reply, 'user:' + GHOST_LINE_2] }, 'the second turn is not the story, a plain exchange and the new line');
     const after = await app.ev(`window.api.loadSession(${JSON.stringify(sid)})`, true);
-    assert.equal(after.messages.length, before.messages.length, 'the ghost turn was written into the chat');
-    assert.equal(JSON.stringify(after).indexOf('e2e ghost line'), -1, 'the ghost line reached the session file');
+    assert.equal(after.messages.length, before.messages.length, 'the ghost turns were written into the chat');
+    assert.equal(JSON.stringify(after).indexOf('e2e ghost line'), -1, 'a ghost line reached the session file');
     assert.equal(await app.ev(`Constellation.chat.getLastRequest().at`), r.inspectorAt, 'the thread overwrote the inspector');
   });
   await t('the thread clears when the chat changes', async () => {
-    assert.equal(await app.ev(`Constellation.blackhole.thread().length`), 1);
+    assert.equal(await app.ev(`Constellation.blackhole.thread().length`), 2);
     await app.ev(`document.getElementById('newChat').click(); true`);
     await sleep(800);
     assert.equal(await app.ev(`Constellation.blackhole.thread().length`), 0);
