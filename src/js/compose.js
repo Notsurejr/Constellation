@@ -406,6 +406,24 @@ Constellation.compose = (function () {
   // ([{ text, reply }]). Nothing is added or rewritten: no note, no wrapper, no prefill, no
   // macro substitution. Each line goes out as a plain user message, exactly as typed.
   // Nothing here is ever stored.
+  // The story a Black hole turn carries. `sent` is the last request as it went out, so the
+  // provider's cache serves it again; when the live conversation is exactly one reply longer,
+  // that reply is added, so the model sees what it just wrote. The story always ENDS on a reply
+  // of the model's that has words in it: a message of the author's that got no reply (a send
+  // that failed) and a reply that stopped before its first word are left out of the request,
+  // and stay in the chat untouched. With no such reply, only the opening instructions remain.
+  function ghostStory(sent, live) {
+    const copy = (m) => { const o = { role: m.role, content: m.content }; if (m.reasoning_content) o.reasoning_content = m.reasoning_content; return o; };
+    const l = Array.isArray(live) ? live : [];
+    const hasSent = Array.isArray(sent) && sent.length > 0;
+    const out = (hasSent ? sent : l).map(copy);
+    const newest = l[l.length - 1];
+    if (hasSent && l.length === out.length + 1 && newest && newest.role === 'assistant' && newest.content) out.push(copy(newest));
+    let end = 0;
+    for (let i = 0; i < out.length; i++) if (out[i].role === 'assistant' && out[i].content) end = i + 1;
+    if (!end) for (let i = 0; i < out.length && out[i].role === 'system'; i++) end = i + 1;
+    return out.slice(0, end);
+  }
   function ghostTurn(prefix, thread, text) {
     const out = (Array.isArray(prefix) ? prefix : []).map((m) => {
       const o = { role: m.role, content: m.content };
@@ -546,7 +564,7 @@ Constellation.compose = (function () {
     return sys ? [sys].concat(body) : body;
   }
 
-  return { ghostTurn: ghostTurn, ARTIFACT_LANG: ARTIFACT_LANG, ARTIFACT_NOTE: ARTIFACT_NOTE, artifactFences: artifactFences, collapseArtifacts: collapseArtifacts, splitArtifactFences: splitArtifactFences, artifactTailBlocks: artifactTailBlocks, MACRO_HINT: MACRO_HINT, lastUserIndex: lastUserIndex, estTokens: estTokens, buildSystem: buildSystem, applySendMacros: applySendMacros, composeUserContent: composeUserContent, toApiMessages: toApiMessages, trimForApi: trimForApi };
+  return { ghostTurn: ghostTurn, ghostStory: ghostStory, ARTIFACT_LANG: ARTIFACT_LANG, ARTIFACT_NOTE: ARTIFACT_NOTE, artifactFences: artifactFences, collapseArtifacts: collapseArtifacts, splitArtifactFences: splitArtifactFences, artifactTailBlocks: artifactTailBlocks, MACRO_HINT: MACRO_HINT, lastUserIndex: lastUserIndex, estTokens: estTokens, buildSystem: buildSystem, applySendMacros: applySendMacros, composeUserContent: composeUserContent, toApiMessages: toApiMessages, trimForApi: trimForApi };
 })();
 
 // Node-side export for the unit suite (additive — the browser path never touches this).

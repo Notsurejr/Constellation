@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+### New
+
+- **Attachment rail.** A star beside the scroll bar for every message that carries a file, set where that message sits in the chat. Hover a star to see the file (a picture shows its thumbnail) and the words it came with; click to travel to the message. A star whose message is on screen rests dim, and the others burn. An image is a four-point star, audio a ringed one, a file a streak. Nothing is stored, and there is no setting.
+
+### Changed
+
+- **Inline code has a hairline at each side** and nothing behind the word, in place of the tinted chip. The colour still follows your accent.
+- **The story the Black hole carries ends on the last reply of the model that has words in it.** A line of yours that got no reply (a send that failed), and a reply that stopped before its first word, are left out of the request and stay in the chat untouched. Before, an empty reply, or two of your messages in a row, could go out.
+- **Replies in the Black hole are set like replies in the chat:** headings, quotes, code panes and inline code share the look of the chat.
+
 ## v0.12.12 — Event Horizon
 
 A place to talk things through with the model without touching the story, LaTeX symbols drawn as real characters, and the writing coach retired.

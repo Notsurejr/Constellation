@@ -2469,10 +2469,12 @@ input.num::-webkit-outer-spin-button, input.num::-webkit-inner-spin-button { opa
 }
 .msg .body blockquote p { margin: 0 0 0.5em; }
 .msg .body blockquote p:last-child { margin: 0; }
+/* Inline code: a hairline at each side and nothing behind the word (the user's pick from nine
+   looks, over the tinted chip). */
 .msg .body :not(pre) > code {
   font-family: ui-monospace, Consolas, monospace; font-size: 0.88em;
-  background: var(--accent-08); border: 1px solid var(--panel-border);
-  border-radius: 5px; padding: 0.1em 0.4em; color: color-mix(in srgb, var(--accent) 55%, var(--text));   /* follows the accent like the rest of the chrome */
+  background: transparent; border: 0; border-left: 1px solid var(--accent-40); border-right: 1px solid var(--accent-40);
+  border-radius: 0; padding: 0 0.45em; color: color-mix(in srgb, var(--accent) 70%, white);   /* follows the accent like the rest of the chrome */
 }
 .msg .body a { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--accent-dim); }
 .msg .body a:hover { text-shadow: var(--glow); }
@@ -3124,6 +3126,15 @@ input[type="radio"], input[type="checkbox"] { accent-color: var(--accent); }
 .bh-entry.model .bh-label { color: var(--accent); }
 .bh-entry.model .body.md { min-height: 1.4em; font-size: calc(15px * var(--font-scale, 1)); line-height: 1.65; }
 .bh-entry.model .body.md > :last-child { margin-bottom: 0; }
+/* The reply is a real message element, so it is set like a reply in the chat (headings, quotes,
+   panes, inline code). The turn's own card is the surface: the message's card chrome comes off. */
+#bhThread .msg.bh-prose, #bhThread .msg.bh-prose:hover {
+  max-width: none; min-width: 0; width: auto; margin: 0; padding: 0; border: 0; border-radius: 0;
+  background: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none;
+  animation: none; transition: none;
+}
+#bhThread .msg.bh-prose::before { content: none; }
+#bhThread .msg.bh-prose .body { max-width: none; }
 .bh-think { margin: 0 0 10px; }
 .bh-error { margin-top: 6px; color: var(--danger); font: 13px/1.5 var(--font-ui); }
 .blackhole-foot { display: block; }
@@ -3134,3 +3145,50 @@ input[type="radio"], input[type="checkbox"] { accent-color: var(--accent); }
 .bh-level { display: inline-flex; align-items: center; gap: 7px; font: 12.5px var(--font-ui); color: var(--text-dim); white-space: nowrap; }
 .bh-level select { font-size: 12.5px; }
 #bhSend.stop { border-color: var(--accent-40); color: var(--accent); }
+
+/* ============================================================
+   ATTACHMENT RAIL — a star beside the scroll bar for every message that carries a file.
+   Drawn like the sky's bright anchors: a core, two soft rays, a halo. A star whose message
+   is on screen rests dim; the others burn. No backdrop-filter anywhere here.
+   ============================================================ */
+#attachRail { position: fixed; width: 22px; z-index: 30; pointer-events: none; }
+#attachRail[hidden] { display: none; }
+.rail-star {
+  appearance: none; -webkit-appearance: none;
+  position: absolute; left: 0; top: 0; width: 22px; height: 22px; margin: 0; padding: 0; border: 0;
+  background: none; cursor: pointer; pointer-events: auto; color: color-mix(in srgb, var(--accent) 60%, white);
+  transition: opacity .35s ease, transform .18s ease;
+}
+.rail-star.onscreen { opacity: .4; }
+.rail-star:hover, .rail-star:focus-visible { opacity: 1; transform: scale(1.22); }
+.rail-star:focus-visible { outline: 1px solid var(--accent-55); outline-offset: 2px; border-radius: 50%; }
+.rail-star::before {   /* the halo */
+  content: ''; position: absolute; left: 1px; top: 1px; width: 20px; height: 20px; border-radius: 50%;
+  background: radial-gradient(circle, var(--accent-40) 0%, var(--accent-14) 40%, transparent 68%);
+}
+.rail-star::after {    /* the core */
+  content: ''; position: absolute; left: 8.5px; top: 8.5px; width: 5px; height: 5px; border-radius: 50%;
+  background: currentColor; box-shadow: 0 0 7px var(--accent-65), 0 0 2px #fff;
+}
+.rail-star i {         /* the upright ray */
+  position: absolute; left: 10.5px; top: 2px; width: 1px; height: 18px;
+  background: linear-gradient(transparent, currentColor 46%, currentColor 54%, transparent);
+}
+.rail-star i.h { transform: rotate(90deg); }   /* the crosswise ray, turned about the core */
+.rail-star b { display: none; }
+.rail-star.audio i { display: none; }          /* sound: a ringed star, no rays */
+.rail-star.audio b { display: block; position: absolute; left: 4px; top: 4px; width: 14px; height: 14px; border-radius: 50%; border: 1px solid var(--accent-55); }
+.rail-star.text i:not(.h) { display: none; }   /* a file: a short tail, like a streak */
+.rail-star.text i.h { transform: none; left: 0; top: 10.5px; width: 11px; height: 1px; background: linear-gradient(270deg, currentColor, transparent); }
+
+#railTip {
+  position: fixed; z-index: 60; pointer-events: none; max-width: 340px; box-sizing: border-box; padding: 9px 12px; border-radius: 10px;
+  background: var(--modal-bg); border: 1px solid var(--accent-25); box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5);
+  color: var(--text); font: 13px/1.45 var(--font-ui);
+}
+#railTip[hidden] { display: none; }
+#railTip img { float: left; width: 52px; height: 52px; object-fit: cover; border-radius: 6px; margin: 0 10px 2px 0; border: 1px solid var(--panel-border); }
+#railTip .tip-kind { font-size: 10.5px; line-height: 1.3; letter-spacing: .14em; text-transform: uppercase; color: var(--accent); }
+#railTip .tip-kind em { font-style: normal; letter-spacing: .04em; text-transform: none; color: var(--text-faint); margin-left: 7px; }
+#railTip .tip-name { margin-top: 2px; color: var(--text); overflow-wrap: anywhere; }
+#railTip .tip-from { clear: both; margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--panel-border); color: var(--text-dim); font-style: italic; }

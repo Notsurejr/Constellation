@@ -1400,6 +1400,8 @@ location.href = "${LEAK}/navigate";
     for (let i = 0; i < 200; i++) { if (!(await app.ev(`Constellation.blackhole.busy()`))) break; await sleep(100); }
     await sleep(300);
   };
+  let storyLengthN = 0;   // the story of the chat suite N works in, measured by its first turn
+  let storyRolesN = '';   // ...its roles, because that chat may carry a long history
   await t('the writing coach is gone and the Black hole sits in its place', async () => {
     await app.ev(`Constellation.blackhole.clear(); Constellation.blackhole.close(); true`);
     const r = await app.ev(`({ craft: typeof Constellation.craft, overlay: !!document.getElementById('craftOverlay'), button: !!document.getElementById('craftBtn'), bhButton: !!document.getElementById('blackholeBtn'), bridge: !!(window.api && window.api.loadCraftJournal) })`);
@@ -1429,11 +1431,13 @@ location.href = "${LEAK}/navigate";
       var story = (live.length === last.messages.length + 1 && newest && newest.role === 'assistant') ? last.messages.concat([newest]) : last.messages;
       var sent = Constellation.blackhole.lastRequest(); var thread = Constellation.blackhole.thread();
       return { turns: thread.length, reply: thread[0] && thread[0].reply, error: thread[0] && thread[0].error, onScreen: document.querySelectorAll('#bhThread .bh-turn').length,
-        storyLength: story.length, sentLength: sent.length, sameStory: sent.slice(0, story.length).every(function (m, i) { return m.role === story[i].role && m.content === story[i].content; }),
+        storyLength: story.length, storyRoles: story.map(function (m) { return m.role; }).join(','), sentLength: sent.length, sameStory: sent.slice(0, story.length).every(function (m, i) { return m.role === story[i].role && m.content === story[i].content; }),
         ghostRole: sent[sent.length - 1].role, ghost: String(sent[sent.length - 1].content), ghostKeys: Object.keys(sent[sent.length - 1]).sort().join(','),
         inspectorAt: last.at, button: document.getElementById('bhSend').textContent, cost: document.getElementById('bhCost').textContent };
     })()`);
     assert.deepEqual([r.turns, r.onScreen], [1, 1]);
+    storyLengthN = r.storyLength;
+    storyRolesN = r.storyRoles;
     assert.ok(r.reply && !r.error, 'no reply arrived: ' + r.error);
     // As close to a prompt in the live chat as it gets: the story exactly as sent, then the line as typed.
     assert.deepEqual([r.sentLength, r.sameStory, r.ghostRole, r.ghost, r.ghostKeys], [r.storyLength + 1, true, 'user', GHOST_LINE, 'content,role'], 'the request is not the story plus the plain ghost line');
@@ -1453,6 +1457,41 @@ location.href = "${LEAK}/navigate";
     assert.equal(JSON.stringify(after).indexOf('e2e ghost line'), -1, 'a ghost line reached the session file');
     assert.equal(await app.ev(`Constellation.chat.getLastRequest().at`), r.inspectorAt, 'the thread overwrote the inspector');
   });
+  await t('the story ends on the last reply with words: a line stopped before its first word, and a failed send, are left out', async () => {
+    await app.ev(`Constellation.blackhole.clear(); true`);   // the thread starts over; the panel is still open
+    // Idle = the send button is not Stop on three polls in a row (a fast failure is never seen busy).
+    const idle = async () => {
+      let calm = 0;
+      for (let i = 0; i < 120 && calm < 3; i++) { await sleep(150); calm = (await app.ev(`document.getElementById('send').classList.contains('stop')`)) ? 0 : calm + 1; }
+    };
+    const mainSend = (text) => app.ev(`(function () { document.getElementById('input').value = ${JSON.stringify(text)}; document.getElementById('send').click(); return true; })()`);
+    const ghost = async (line) => {
+      await app.ev(`(function () { document.getElementById('bhInput').value = ${JSON.stringify(line)}; document.getElementById('bhSend').click(); return true; })()`);
+      await bhSettle();
+    };
+    const shape = () => app.ev(`(function () {
+      var sent = Constellation.blackhole.lastRequest(); var thread = Constellation.blackhole.thread();
+      return { length: sent.length, roles: sent.map(function (m) { return m.role; }).join(','), last: String(sent[sent.length - 1].content),
+        emptyReply: sent.some(function (m) { return m.role === 'assistant' && !m.content; }),
+        twice: sent.some(function (m, i) { return i > 0 && m.role === 'user' && sent[i - 1].role === 'user'; }),
+        oddLines: sent.filter(function (m) { return /SILENTSTART|FAILFAST/.test(String(m.content)); }).length,
+        turns: thread.length, error: String((thread[thread.length - 1] || {}).error || '') };
+    })()`);
+    await mainSend('SILENTSTART e2e stopped line');
+    for (let i = 0; i < 80; i++) { if (await app.ev(`document.getElementById('send').classList.contains('stop')`)) break; await sleep(50); }
+    await sleep(500);
+    await app.ev(`document.getElementById('send').click(); true`);   // Stop, long before the first word
+    await idle();
+    await sleep(900);
+    await ghost('e2e ghost line: after a stop');
+    assert.deepEqual(await shape(), { length: storyLengthN + 1, roles: storyRolesN + ',user', last: 'e2e ghost line: after a stop', emptyReply: false, twice: false, oddLines: 0, turns: 1, error: '' });
+    await mainSend('FAILFAST e2e failed line');
+    await idle();
+    await sleep(1200);
+    await ghost('e2e ghost line: after a failure');
+    // The thread keeps its first exchange, so this request is the story, that exchange, and the new line.
+    assert.deepEqual(await shape(), { length: storyLengthN + 3, roles: storyRolesN + ',user,assistant,user', last: 'e2e ghost line: after a failure', emptyReply: false, twice: false, oddLines: 0, turns: 2, error: '' });
+  });
   await t('the thread clears when the chat changes', async () => {
     assert.equal(await app.ev(`Constellation.blackhole.thread().length`), 2);
     await app.ev(`document.getElementById('newChat').click(); true`);
@@ -1461,6 +1500,71 @@ location.href = "${LEAK}/navigate";
     await app.ev(`Constellation.blackhole.close(); true`);
   });
 
+
+  // ---------------- Suite O: attachment rail ----------------
+  current = { name: 'O attachment rail', failures: 0 };
+  console.log('\n== O. attachment rail ==');
+  {
+    // A synthetic chat of 22 exchanges; seven messages carry a file.
+    await app.ev(`(async function () {
+      var pic = (function () { var c = document.createElement('canvas'); c.width = 120; c.height = 80; var g = c.getContext('2d'); g.fillStyle = '#22304e'; g.fillRect(0, 0, 120, 80); g.fillStyle = '#e8b65a'; g.beginPath(); g.arc(82, 42, 8, 0, 6.3); g.fill(); return c.toDataURL('image/png'); })();
+      var ask = ['What does Sera see on the chart?', 'Follow the lamps toward the pier.', 'Ask the harbormaster about the tide.', 'Describe the stall at the end of Pier Nine.'];
+      var say = 'The stall leans into the wind at the end of Pier Nine, three brass lamps burning against the dark.';
+      var filesAt = { 3: [{ name: 'pier-nine.png', kind: 'image', size: 48210, dataUrl: pic }], 8: [{ name: 'harbor-bell.wav', kind: 'audio', size: 8842, dataUrl: ${JSON.stringify(TINY_WAV)} }], 13: [{ name: 'tide-table.md', kind: 'text', size: 512, text: '# Tide table' }], 18: [{ name: 'stall-dusk.png', kind: 'image', size: 120400, dataUrl: pic }], 26: [{ name: 'sera-voice.wav', kind: 'audio', size: 152000, dataUrl: ${JSON.stringify(TINY_WAV)} }], 32: [{ name: 'manifest.md', kind: 'text', size: 2048, text: 'Twelve lamps.' }, { name: 'manifest-scan.png', kind: 'image', size: 73000, dataUrl: pic }], 39: [{ name: 'last-light.png', kind: 'image', size: 99000, dataUrl: pic }] };
+      var messages = [];
+      for (var i = 0; i < 44; i++) {
+        var user = i % 2 === 0;
+        var msg = { role: user ? 'user' : 'assistant', content: user ? ask[(i / 2) % 4] : say + ' ' + (i + 1) };
+        if (filesAt[i]) msg.files = filesAt[i];
+        messages.push(msg);
+      }
+      await window.api.saveSession({ id: 'rail-demo', title: 'Rail demo', messages: messages, system: '', project: '', gen: null, usage: { tokens: 0, requests: 0 } });
+      await Constellation.sessions.load('rail-demo');
+    })()`);
+    for (let i = 0; i < 60; i++) { if (await app.ev(`document.querySelectorAll('#messages .msg').length`) >= 44) break; await sleep(200); }
+    await sleep(1500);
+  }
+  await t('a star beside the scroll bar for each message with a file, clear of the bar and the Chronicle tab', async () => {
+    const r = await app.ev(`(function () {
+      var m = document.getElementById('messages'); var rail = document.getElementById('attachRail');
+      var stars = Array.from(rail.querySelectorAll('.rail-star')); var msgs = m.querySelectorAll('.msg');
+      var tab = document.querySelector('.chronicle-tab');
+      var limit = m.getBoundingClientRect().right - (m.offsetWidth - m.clientWidth);
+      if (tab && tab.getBoundingClientRect().width) limit = Math.min(limit, tab.getBoundingClientRect().left);
+      return { hidden: rail.hidden, stars: stars.length,
+        withFiles: Array.from(msgs).filter(function (el) { return el.__files && el.__files.length; }).map(function (el) { return Array.prototype.indexOf.call(msgs, el); }),
+        kinds: stars.map(function (s) { return s.classList.contains('image') ? 'image' : s.classList.contains('audio') ? 'audio' : 'text'; }),
+        sorted: stars.every(function (s, i) { return i === 0 || parseFloat(s.style.top) > parseFloat(stars[i - 1].style.top); }),
+        spaced: stars.every(function (s, i) { return i === 0 || parseFloat(s.style.top) - parseFloat(stars[i - 1].style.top) >= 13.5; }),
+        inside: stars.every(function (s) { var y = parseFloat(s.style.top); return y >= 0 && y <= m.clientHeight - 22; }),
+        clear: rail.getBoundingClientRect().right <= limit - 8, marks: Constellation.attachmentRail.marks().length };
+    })()`);
+    assert.deepEqual([r.hidden, r.stars, r.marks, r.sorted, r.spaced, r.inside, r.clear], [false, 7, 7, true, true, true, true]);
+    assert.deepEqual(r.withFiles, [3, 8, 13, 18, 26, 32, 39]);
+    assert.deepEqual(r.kinds, ['image', 'audio', 'text', 'image', 'audio', 'image', 'image']);
+    await app.ev(`document.querySelectorAll('#attachRail .rail-star')[5].dispatchEvent(new MouseEvent('mouseenter')); true`);
+    await sleep(400);
+    const tip = await app.ev(`(function () {
+      var t = document.getElementById('railTip'); var s = document.querySelectorAll('#attachRail .rail-star')[5];
+      return { hidden: t.hidden, kind: t.querySelector('.tip-kind').textContent, name: t.querySelector('.tip-name').textContent, from: t.querySelector('.tip-from').textContent,
+        img: !!t.querySelector('img'), leftOfStar: t.getBoundingClientRect().right < s.getBoundingClientRect().left };
+    })()`);
+    assert.deepEqual(tip, { hidden: false, kind: '2 files', name: 'manifest.md, manifest-scan.png', from: 'What does Sera see on the chart?', img: true, leftOfStar: true });
+  });
+  await t('a click travels to the message, and a chat without files has no stars', async () => {
+    await app.ev(`document.querySelectorAll('#attachRail .rail-star')[5].dispatchEvent(new MouseEvent('mouseleave')); true`);
+    assert.equal(await app.ev(`(function () { document.querySelectorAll('#attachRail .rail-star')[1].click(); return JSON.stringify([document.getElementById('messages').querySelectorAll('.msg')[8].classList.contains('match-flash'), document.getElementById('railTip').hidden]); })()`), JSON.stringify([true, true]), 'the message did not light up');
+    await sleep(2200);
+    const after = await app.ev(`(function () {
+      var m = document.getElementById('messages'); var el = m.querySelectorAll('.msg')[8]; var r = el.getBoundingClientRect(); var b = m.getBoundingClientRect();
+      return { tipHidden: document.getElementById('railTip').hidden, scrolled: m.scrollTop > 0, onScreen: r.top >= b.top - 2 && r.bottom <= b.bottom + 2,
+        centred: Math.abs((r.top + r.bottom) / 2 - (b.top + b.bottom) / 2) < 24, starDim: document.querySelectorAll('#attachRail .rail-star')[1].classList.contains('onscreen') };
+    })()`);
+    assert.deepEqual(after, { tipHidden: true, scrolled: true, onScreen: true, centred: true, starDim: true });
+    await app.ev(`document.getElementById('newChat').click(); true`);
+    await sleep(900);
+    assert.deepEqual(await app.ev(`[document.getElementById('attachRail').hidden, document.querySelectorAll('#attachRail .rail-star').length]`), [true, 0]);
+  });
 
   // ---------------- error budget ----------------
   current = { name: 'D global error budget', failures: 0 };

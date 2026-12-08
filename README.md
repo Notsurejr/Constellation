@@ -75,7 +75,7 @@ Constellation is a desktop home for long-form AI-assisted writing. Bring your ow
 
 **Bring your history.** The chat importer converts exports from Claude, ChatGPT, Gemini, SillyTavern, and other platforms into native Constellation sessions — JSON or markdown, single chats or whole batches, with thinking blocks preserved or stripped (your pick). Preview every turn before it lands, set the title, swap roles if the exporter had them backwards, or type custom speaker markers for formats nobody's heard of. Dropping an export onto the prompt box attaches it as reference context instead — both paths work.
 
-**And the practical bits.** Image and audio input for vision and audio models, collapsible preserved thinking, a reasoning-effort dial, folders, pinned and hidden chats, full-text search, drafts, a black hole for ideas that must never reach the story, a context meter that shows exactly what was sent, and a display-filter system that quietly rewrites the model's output on screen without touching what's stored.
+**And the practical bits.** Image and audio input for vision and audio models, collapsible preserved thinking, a reasoning-effort dial, folders, pinned and hidden chats, full-text search, drafts, a black hole for ideas that must never reach the story, stars beside the scroll bar for every message that carries a file, a context meter that shows exactly what was sent, and a display-filter system that quietly rewrites the model's output on screen without touching what's stored.
 
 ---
 
@@ -125,7 +125,7 @@ You need two things: the installer and an API key.
 | **Connection** | GLM (Coding plan / General) · OpenRouter · Gemini · any OpenAI-compatible base URL + custom model ID · thinking effort mapped per provider |
 | **Organize** | Folders · pinned chats · hidden chats · full-text search with jump-to-match · drafts per chat · lifetime token usage per chat |
 | **The sky** | Color-word tints in prose (223 names) · margin glows + cosmic events (toggleable) · mood-weather starfield · parallax · twinkle & density controls |
-| **For tinkerers** | Opt-in localhost CLI server + `cli.js` — offline data inspection *and* a prompt lab (`dry --probe … --system-file candidate.txt` iterates system prompts statelessly, thinking digest included) · theme/star colors in plain CSS · three-layer test suite (unit / e2e / chaos — 250 checks) |
+| **For tinkerers** | Opt-in localhost CLI server + `cli.js` — offline data inspection *and* a prompt lab (`dry --probe … --system-file candidate.txt` iterates system prompts statelessly, thinking digest included) · theme/star colors in plain CSS · three-layer test suite (unit / e2e / chaos — 267 checks) |
 
 **Keyboard:** `Enter` send · `Shift+Enter` newline · `Esc` close panel · `?` cheat sheet.
 
@@ -177,8 +177,8 @@ Stack: Electron + vanilla JS (no build step), `marked` for markdown, `@huggingfa
 Three layers, no test-framework dependencies — `node:test` and `node:assert/strict` only, Node 20+.
 
 ```bash
-npm run test:unit    # 133 pure-Node tests — engines, compose, card compiler, parser, settings, appearance math, artifact sandbox, workbench
-npm run test:e2e     # 91 end-to-end checks — boots the real app, drives it over CDP
+npm run test:unit    # 147 pure-Node tests — engines, compose, card compiler, parser, settings, appearance math, artifact sandbox, workbench
+npm run test:e2e     # 94 end-to-end checks — boots the real app, drives it over CDP
 npm run test:chaos   # 26 hostile-input checks — XSS, corrupt files, broken network
 npm run test:all     # all three
 ```

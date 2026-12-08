@@ -18,21 +18,18 @@ Constellation.blackhole = (function () {
   function chars(msgs) { return msgs.reduce((n, m) => n + String(typeof m.content === 'string' ? m.content : JSON.stringify(m.content || '')).length, 0); }
   function roughly(n) { const t = Math.ceil(n / 4); return t >= 1000 ? (t / 1000).toFixed(1) + 'k' : String(t); }
 
-  // The story for reference. What was last sent is what the provider has cached, so it comes
-  // first exactly as it went out; but a request ends on the author's message, and the reply
-  // that came back after it is the newest message of the chat. Adding that reply keeps the
-  // cache (everything before it is as it was sent) and lets the model see what it just wrote.
-  // With no last request to reuse, the story is what a send would carry now.
+  // The story for reference (compose.ghostStory decides where it ends): what was last sent comes
+  // first exactly as it went out, because the provider has it cached, and the reply that came
+  // back after it is added so the model sees what it just wrote. With no last request to reuse,
+  // the story is what a send would carry now.
   function story() {
     const chat = window.Constellation.chat;
     const last = chat && chat.getLastRequest ? chat.getLastRequest() : null;
     const live = chat && chat.testCompose ? chat.testCompose() : [];
     if (last && Array.isArray(last.messages) && last.messages.length) {
-      const newest = live[live.length - 1];
-      const oneReplyLater = live.length === last.messages.length + 1 && newest && newest.role === 'assistant';
-      return { messages: oneReplyLater ? last.messages.concat([newest]) : last.messages, exact: true };
+      return { messages: Constellation.compose.ghostStory(last.messages, live), exact: true };
     }
-    return { messages: Constellation.compose.trimForApi(opts().contextWindow, live), exact: false };
+    return { messages: Constellation.compose.ghostStory(null, Constellation.compose.trimForApi(opts().contextWindow, live)), exact: false };
   }
 
   function label(text, cls) { const e = document.createElement('div'); e.className = cls; e.textContent = text; return e; }
@@ -64,10 +61,16 @@ Constellation.blackhole = (function () {
       const tb = document.createElement('div'); tb.className = 'think-body'; tb.textContent = t.reasoning; d.appendChild(tb);
       model.appendChild(d);
     }
+    // The reply is a real message element, so it is set like a reply in the chat; #bhThread takes
+    // the card chrome off it (the turn's own card is the surface).
+    const prose = document.createElement('div');
+    prose.className = 'msg assistant bh-prose';
     const body = document.createElement('div');
     body.className = 'body md' + (t.live ? ' caret' : '');
     body.innerHTML = t.reply && Constellation.chat && Constellation.chat.renderBodyHTML ? Constellation.chat.renderBodyHTML(t.reply, { streaming: !!t.live }) : '';
-    model.appendChild(body);
+    if (body.innerHTML && Constellation.chat && Constellation.chat.enhanceCodeBlocks) Constellation.chat.enhanceCodeBlocks(body);
+    prose.appendChild(body);
+    model.appendChild(prose);
     if (t.error) model.appendChild(label(t.error, 'bh-error'));
     turn.appendChild(model);
     return turn;

@@ -153,6 +153,7 @@ window.addEventListener('DOMContentLoaded', async () => {
     window.Constellation.sessions.init();
   }
   if (window.Constellation && window.Constellation.blackhole) window.Constellation.blackhole.init();   // the ghost branch (this was the writing coach)
+  if (window.Constellation && window.Constellation.attachmentRail) window.Constellation.attachmentRail.init();   // stars beside the scroll bar for messages with files
   if (window.Constellation && window.Constellation.bookmarks) {
     window.Constellation.bookmarks.init();
   }
