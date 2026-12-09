@@ -12,6 +12,7 @@ Constellation.chat = (function () {
   const jumpBtn = document.getElementById('jumpBottom');
   const ctxMeter = document.getElementById('ctxMeter');
   const topModel = document.getElementById('topModel');
+  const topThinking = document.getElementById('topThinking');
   const compose = Constellation.compose;   // src/js/compose.js — pure request assembly (system, macros, fence, lore, trim)
   const sculpt = Constellation.sculpt;   // src/js/sculpt.js — per-message editing: edit/sculpt/think-edit/variants/fork
   const stream = Constellation.stream;     // src/js/stream.js — send→wire→reveal pipeline     // src/js/sculpt.js — per-message editing: edit/sculpt/think-edit/variants/fork
@@ -152,6 +153,13 @@ Constellation.chat = (function () {
   // only the newest user message's files do.
   function updateContextMeter() {
     if (!ctxMeter) return;
+    const bhMeter = window.Constellation.blackhole && window.Constellation.blackhole.on() ? window.Constellation.blackhole.estimate() : 0;
+    if (bhMeter) {   // the Black hole is on: the meter shows what it will send
+      ctxMeter.hidden = false;
+      ctxMeter.textContent = '\u25D0 \u2248' + (bhMeter >= 1000 ? (bhMeter / 1000).toFixed(1) + 'k' : String(bhMeter));
+      ctxMeter.title = 'What the Black hole sends: the story as it was last sent, plus what is written in it';
+      return;
+    }
     const _diagT0 = performance.now();
     try {
     let lastUserIdx = -1;
@@ -344,6 +352,18 @@ Constellation.chat = (function () {
     updateContextMeter();
   }
 
+  // The Thinking control in the top bar holds the chat's own level, the same one Settings holds.
+  // Off is no thinking; anything else is the effort. A level it has no option for is shown as
+  // itself, so the control never says something other than what will be sent.
+  function syncThinking() {
+    if (!topThinking) return;
+    const bh = window.Constellation.blackhole;
+    const v = bh && bh.on() ? bh.levelValue() : (opts.thinking ? (opts.reasoningEffort || 'max') : 'off');
+    if (!Array.from(topThinking.options).some((o) => o.value === v)) {
+      const o = document.createElement('option'); o.value = v; o.textContent = v; topThinking.appendChild(o);
+    }
+    topThinking.value = v;
+  }
   function setOptions(patch) {
     if (patch) Object.assign(opts, patch);
     if (topModel && opts.model) {
@@ -353,6 +373,7 @@ Constellation.chat = (function () {
       }
       topModel.value = opts.model;   // keep the top-bar switcher in sync
     }
+    syncThinking();
     updateRouteChip();
     if (window.Constellation && window.Constellation.artifacts) window.Constellation.artifacts.optionsChanged();
   }
@@ -573,11 +594,36 @@ Constellation.chat = (function () {
       friendlyError: friendlyError,
     });
 
+    // The Black hole draws into this same message list through these hooks.
+    if (window.Constellation && window.Constellation.blackhole) window.Constellation.blackhole.init({
+      busy: () => busy,
+      addMessage: addMessage,
+      messagesEl: () => messagesEl,
+      atBottom: atBottom,
+      scrollToBottom: scrollToBottom,
+      updateJumpBtn: updateJumpBtn,
+      renderBodyHTML: renderBodyHTML,
+      applyPhraseBans: applyPhraseBans,
+      enhanceCodeBlocks: enhanceCodeBlocks,
+      updateMeta: updateMeta,
+      proseText: proseText,
+      getOpts: () => opts,
+      pendingFiles: () => pendingFiles.length,
+      grow: autoGrow,
+      meter: updateContextMeter,
+      syncThinking: syncThinking,
+      stopButton: (on) => { sendBtn.classList.toggle('stop', on); sendBtn.textContent = on ? '\u25A0' : '\u27A4'; sendBtn.title = on ? 'Stop' : 'Send (Enter)'; },
+    });
+
     bind();
   }
 
   function bind() {
-    sendBtn.addEventListener('click', () => { if (busy) cancelStream(); else send(); });
+    sendBtn.addEventListener('click', () => {
+      if (busy) cancelStream();
+      else if (window.Constellation && Constellation.blackhole && Constellation.blackhole.busy()) Constellation.blackhole.cancel();   // a Black hole reply is coming: the button stops it
+      else send();
+    });
     if (ctxMeter) {
       ctxMeter.addEventListener('click', viewLastRequest);
       ctxMeter.style.cursor = 'pointer';
@@ -602,7 +648,7 @@ Constellation.chat = (function () {
       clearTimeout(draftTimer);
       draftTimer = setTimeout(() => {
         if (window.Constellation && window.Constellation.sessions && window.Constellation.sessions.saveDraft) {
-          window.Constellation.sessions.saveDraft(inputEl.value);
+          if (!(window.Constellation && window.Constellation.blackhole && window.Constellation.blackhole.on())) window.Constellation.sessions.saveDraft(inputEl.value);   // nothing typed in the Black hole becomes the story's draft
         }
       }, 400);
     });
@@ -611,6 +657,15 @@ Constellation.chat = (function () {
       setOptions({ model, provider: '' });   // new model -> route resets to its connection's default
       setStatus('connected', 'ok');
       persist();   // model is per-chat -> save it with this chat
+    });
+    if (topThinking) topThinking.addEventListener('change', () => {
+      const v = topThinking.value;
+      // Off keeps the level, so switching back on returns to it
+      if (window.Constellation && window.Constellation.blackhole && window.Constellation.blackhole.on()) window.Constellation.blackhole.setLevel(v);   // in the Black hole the control holds its own level
+      else {
+        setOptions(v === 'off' ? { thinking: false } : { thinking: true, reasoningEffort: v });
+        persist();   // the level is per chat: save it with this chat
+      }
     });
     const routeChip = document.getElementById('routeChip');
     if (routeChip) routeChip.addEventListener('click', toggleRoutePopover);
@@ -1570,6 +1625,8 @@ Constellation.chat = (function () {
     const el = document.createElement('div');
     el.className = 'msg ' + role;
     if (files && files.length) el.__files = files;
+    const ghost = !!(flags && flags.ghost);   // written in the Black hole: shown in the chat, never part of the story
+    if (ghost) el.classList.add('ghost');
     el.__raw = content || '';   // keep the raw source so Edit works on markdown, not rendered text
 
     // Message header: the role line and the hover action bar share one flex row, so the
@@ -1613,8 +1670,10 @@ Constellation.chat = (function () {
       const editBtn = document.createElement('button');
       editBtn.type = 'button'; editBtn.className = 'think-edit-btn'; editBtn.textContent = '✎';
       editBtn.title = 'Edit this reasoning — the model treats it as its own prior thinking (steers the next reply)';
-      editBtn.addEventListener('click', (ev) => { ev.preventDefault(); ev.stopPropagation(); sculpt.startThinkEdit(el, thinkDetails); });
-      sum.appendChild(editBtn);
+      if (!ghost) {   // the thinking of a Black hole reply is not the story's to steer
+        editBtn.addEventListener('click', (ev) => { ev.preventDefault(); ev.stopPropagation(); sculpt.startThinkEdit(el, thinkDetails); });
+        sum.appendChild(editBtn);
+      }
       thinkDetails.appendChild(sum);
       thinkBody = document.createElement('div');
       thinkBody.className = 'think-body';
@@ -1653,18 +1712,19 @@ Constellation.chat = (function () {
 
     const actions = document.createElement('div');
     actions.className = 'msg-actions';
-    if (role === 'user') actions.appendChild(sculpt.actionBtn('edit', '✎ Edit'));
-    if (role !== 'user') {
+    if (ghost) actions.appendChild(sculpt.actionBtn('copy', '\u23D8 Copy'));   // a Black hole message can only be copied: nothing here may change the story
+    if (!ghost && role === 'user') actions.appendChild(sculpt.actionBtn('edit', '✎ Edit'));
+    if (!ghost && role !== 'user') {
       actions.appendChild(sculpt.actionBtn('regen', '↻ Retry'));
       actions.appendChild(sculpt.actionBtn('sculpt', '✎ Sculpt'));
     }
-    actions.appendChild(sculpt.actionBtn('fork', '⑂ Fork'));
-    actions.appendChild(sculpt.actionBtn('copy', '⎘ Copy'));
-    const fb = filterBtn(el); if (fb) actions.appendChild(fb);
-    actions.appendChild(sculpt.actionBtn('bookmark', '☆'));
+    if (!ghost) actions.appendChild(sculpt.actionBtn('fork', '⑂ Fork'));
+    if (!ghost) actions.appendChild(sculpt.actionBtn('copy', '⎘ Copy'));
+    const fb = ghost ? null : filterBtn(el); if (fb) actions.appendChild(fb);
+    if (!ghost) actions.appendChild(sculpt.actionBtn('bookmark', '☆'));
     head.appendChild(actions);
-    applyBookmarkGlyph(el);
-    if (role === 'assistant' && lore && lore.length) addLoreIndicator(el, lore);
+    if (!ghost) applyBookmarkGlyph(el);
+    if (role === 'assistant' && !ghost && lore && lore.length) addLoreIndicator(el, lore);
 
     messagesEl.appendChild(el);
     // Your own send pulls you to the newest exchange; model-side additions only follow if you
@@ -1695,6 +1755,7 @@ Constellation.chat = (function () {
     const text = inputEl.value.trim();
     const files = pendingFiles.slice();
     if ((!text && !files.length) || busy) return;
+    if (window.Constellation && Constellation.blackhole && Constellation.blackhole.on()) { Constellation.blackhole.sendFromBox(); return; }   // the Black hole is on: the line goes there
     const pf = document.getElementById('prefillInput');
     activePrefill = (pf && pf.value.trim()) || '';
     if (pf) { pf.value = ''; autoGrowPrefill(); }
@@ -2030,7 +2091,7 @@ Constellation.chat = (function () {
   function scrollToMatch(q) {
     const query = searchKey(q).trim();
     if (!query) return;
-    for (const el of Array.from(messagesEl.querySelectorAll('.msg'))) {
+    for (const el of Array.from(messagesEl.querySelectorAll('.msg:not(.ghost)'))) {
       const body = el.querySelector('.body');
       if (body && searchKey(body.textContent).includes(query)) {
         el.scrollIntoView({ behavior: 'smooth', block: 'center' });

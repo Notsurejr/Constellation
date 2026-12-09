@@ -1885,6 +1885,9 @@ select option { background: #0b0e16; color: var(--text); }
 }
 .top-model option { background: #0b0e16; color: var(--text); }
 .top-model:focus { border-color: var(--accent-dim); box-shadow: var(--glow); }
+/* Thinking control (top bar, beside the model): the chat's own thinking level, the same setting Settings holds. */
+.top-thinking { display: inline-flex; align-items: center; gap: 6px; height: 28px; }
+.top-thinking > span { font: 600 10px/1 var(--font-ui); letter-spacing: .12em; text-transform: uppercase; color: var(--text-faint); }
 
 /* Route chip — how this chat's sends travel (connection +, on OpenRouter, the provider pin).
    Click opens the route popover: pick Auto or a specific provider endpoint, per chat. */
@@ -3109,43 +3112,38 @@ input[type="radio"], input[type="checkbox"] { accent-color: var(--accent); }
 .art-switch-top[hidden], .artifact-version[hidden] { display: none; }
 
 /* ============================================================
-   BLACK HOLE: a branch of the chat that never happened
-   A panel in the overlay family: the thread scrolls in the body, the composer sits in the foot.
+   BLACK HOLE — a branch of the chat that never happens, inside the chat window.
+   While it is on, the story stays where it is and quiets down, what is written goes in under a
+   line that says it is not saved, and the whole chat sits inside a black hole (blackholesky.js).
    ============================================================ */
 #blackholeBtn svg { display: block; }
-.blackhole-panel { width: min(880px, 100%); max-height: 88vh; }
-.bh-glyph { display: inline-block; width: 15px; height: 15px; margin-right: 9px; border-radius: 50%; vertical-align: -2px;
-  background: radial-gradient(circle, #000 0 36%, var(--accent) 44%, transparent 62%); box-shadow: 0 0 10px var(--accent-40); }
-.bh-thread { min-height: 140px; }
-.bh-empty { padding: 44px 16px; text-align: center; color: var(--text-faint); font: 14px/1.6 var(--font-ui); }
-.bh-turn { margin: 0 0 14px; padding: 12px 16px 13px; border: 1px solid var(--panel-border); border-radius: 10px; background: rgba(0, 0, 0, 0.26); }
-.bh-label { margin: 0 0 6px; font: 600 10.5px/1 var(--font-ui); letter-spacing: 0.14em; text-transform: uppercase; color: var(--text-faint); }
-.bh-entry.author .bh-label { color: color-mix(in srgb, var(--accent) 70%, transparent); }
-.bh-text { white-space: pre-wrap; font: 15px/1.6 var(--font-prose); color: var(--text); }
-.bh-entry.model { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--panel-border); }
-.bh-entry.model .bh-label { color: var(--accent); }
-.bh-entry.model .body.md { min-height: 1.4em; font-size: calc(15px * var(--font-scale, 1)); line-height: 1.65; }
-.bh-entry.model .body.md > :last-child { margin-bottom: 0; }
-/* The reply is a real message element, so it is set like a reply in the chat (headings, quotes,
-   panes, inline code). The turn's own card is the surface: the message's card chrome comes off. */
-#bhThread .msg.bh-prose, #bhThread .msg.bh-prose:hover {
-  max-width: none; min-width: 0; width: auto; margin: 0; padding: 0; border: 0; border-radius: 0;
-  background: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none;
-  animation: none; transition: none;
-}
-#bhThread .msg.bh-prose::before { content: none; }
-#bhThread .msg.bh-prose .body { max-width: none; }
-.bh-think { margin: 0 0 10px; }
-.bh-error { margin-top: 6px; color: var(--danger); font: 13px/1.5 var(--font-ui); }
-.blackhole-foot { display: block; }
-.bh-input { display: block; width: 100%; min-height: 58px; max-height: 200px; box-sizing: border-box; resize: vertical; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--panel-border); background: rgba(0, 0, 0, 0.4); color: var(--text); font-family: var(--font-prose); font-size: 14px; line-height: 1.6; outline: none; }
-.bh-input:focus { border-color: var(--accent-dim); box-shadow: var(--glow); }
-.bh-row { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
-.bh-cost { flex: 1; min-width: 0; font: 12px/1.5 var(--font-ui); color: var(--text-faint); }
-.bh-level { display: inline-flex; align-items: center; gap: 7px; font: 12.5px var(--font-ui); color: var(--text-dim); white-space: nowrap; }
-.bh-level select { font-size: 12.5px; }
-#bhSend.stop { border-color: var(--accent-40); color: var(--accent); }
+#blackholeBtn.on { color: var(--accent); }
+#blackholeBtn.on::after { content: ''; position: absolute; top: 5px; right: 5px; width: 5px; height: 5px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 6px var(--accent); }
+#bhSky { position: fixed; inset: 0; z-index: 0; pointer-events: none; display: none; }
+#bhSky.on { display: block; }
 
+/* The mode: the story steps back, the prompt box gets the ring, and only words go in. */
+body.bh-mode #messages .msg { background-color: rgba(4, 6, 12, 0.93); }
+body.bh-mode #messages .msg:not(.ghost) { opacity: .78; }
+body.bh-mode #messages .msg:not(.ghost) .msg-actions { display: none; }
+body.bh-mode #input { border-color: color-mix(in srgb, var(--accent) 85%, white); box-shadow: var(--glow), inset 0 0 0 1px var(--accent-16); }
+body.bh-mode #attachBtn, body.bh-mode #prefillBtn, body.bh-mode #armRow { display: none !important; }
+
+/* The line between the story and what is written in the Black hole. */
+#messages .bh-edge { display: flex; align-items: center; gap: 16px; margin: 26px 0 20px; color: var(--text-faint); font: 600 10.5px/1 var(--font-ui); letter-spacing: .18em; text-transform: uppercase; }
+#messages .bh-edge::before, #messages .bh-edge::after { content: ''; flex: 1; height: 1px; }
+#messages .bh-edge::before { background: linear-gradient(90deg, transparent, var(--accent-55)); }
+#messages .bh-edge::after { background: linear-gradient(270deg, transparent, var(--accent-55)); }
+#messages .bh-edge i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: #000; box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--accent) 85%, white), 0 0 9px var(--accent-55); }
+#messages .bh-edge .bh-clear { flex: none; padding: 4px 10px; border: 1px solid transparent; border-radius: 999px; background: none; color: var(--text-faint); font: 600 10.5px/1 var(--font-ui); letter-spacing: .18em; text-transform: uppercase; cursor: pointer; opacity: 0; transition: opacity .2s ease, color .2s ease, border-color .2s ease; }
+#messages .bh-edge:hover .bh-clear, #messages .bh-edge .bh-clear:focus-visible { opacity: 1; }
+#messages .bh-edge .bh-clear:hover { color: var(--text); border-color: var(--panel-border); }
+
+/* A message written in the Black hole: the same card, with a ring and the hole for a mark. */
+#messages .msg.ghost { background: rgba(0, 0, 0, 0.62); border-color: color-mix(in srgb, var(--accent) 80%, white); box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.55), 0 0 24px var(--accent-25); }
+#messages .msg.ghost::before { display: none; }
+#messages .msg.ghost .role-glyph { font-size: 0; display: inline-block; width: 9px; height: 9px; margin-right: 5px; border-radius: 50%; vertical-align: -1px; background: #000; box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--accent) 85%, white), 0 0 8px var(--accent-55); }
+.bh-error { margin-top: 6px; color: var(--danger); font: 13px/1.5 var(--font-ui); }
 /* ============================================================
    ATTACHMENT RAIL — a star beside the scroll bar for every message that carries a file.
    Drawn like the sky's bright anchors: a core, two soft rays, a halo. A star whose message

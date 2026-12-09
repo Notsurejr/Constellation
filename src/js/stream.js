@@ -85,6 +85,7 @@ Constellation.stream = (function () {
   }
 
   async function streamReply(variantTarget) {
+    if (window.Constellation && window.Constellation.blackhole) window.Constellation.blackhole.storyMoved();   // the story moved on: this branch is over, on or off
     H.setBusy(true);
     H.sendBtn().classList.add('stop'); H.sendBtn().textContent = '■'; H.sendBtn().title = 'Stop';
 

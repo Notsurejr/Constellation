@@ -1,16 +1,27 @@
 # Changelog
 
-## Unreleased
+## v0.12.13 — Singularity
+
+The Black hole becomes a mode of the chat window, with a sky of its own; attachments get stars beside the scroll bar; and the thinking level moves into the top bar.
 
 ### New
 
+- **The Black hole is a mode of the chat window.** Turn it on from the top bar and the story stays where it is, a little quieter. What you write goes in under a line that says it is not saved, the model answers right there, and turning it off takes all of it away. Nothing is stored, and the Black hole empties when the story gets a new reply or the chat changes. While it is on the whole chat sits inside a black hole: a bright ring runs around the chat, an accretion disk glows, stars fall in toward it, and the app takes the color of the disk.
 - **Attachment rail.** A star beside the scroll bar for every message that carries a file, set where that message sits in the chat. Hover a star to see the file (a picture shows its thumbnail) and the words it came with; click to travel to the message. A star whose message is on screen rests dim, and the others burn. An image is a four-point star, audio a ringed one, a file a streak. Nothing is stored, and there is no setting.
+- **Thinking control in the top bar.** The thinking level of the chat sits beside the model pick, so it no longer takes a trip into Settings. It is the same setting: change it in either place and both agree. Off keeps the level, so switching back on returns to it. In the Black hole the control holds the Black hole's own level, and the chat's does not change.
 
 ### Changed
 
 - **Inline code has a hairline at each side** and nothing behind the word, in place of the tinted chip. The colour still follows your accent.
 - **The story the Black hole carries ends on the last reply of the model that has words in it.** A line of yours that got no reply (a send that failed), and a reply that stopped before its first word, are left out of the request and stay in the chat untouched. Before, an empty reply, or two of your messages in a row, could go out.
-- **Replies in the Black hole are set like replies in the chat:** headings, quotes, code panes and inline code share the look of the chat.
+
+### Removed
+
+- **The Black hole panel.** The Black hole now lives in the chat window itself.
+
+The automated test suite now runs 270 checks (147 unit, 97 end-to-end, 26 chaos).
+
+Upgrading is safe: chats, settings, keys, lorebooks and panes keep their state.
 
 ## v0.12.12 — Event Horizon
 

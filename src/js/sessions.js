@@ -669,7 +669,7 @@ Constellation.sessions = (function () {
           // ping; a FRESH chat (no model replies yet) opens the preview modal, with
           // attach-instead still available as the escape hatch. Sidebar drops always
           // open the modal — that entry point exists to import.
-          const inUse = document.querySelectorAll('#messages .msg.assistant').length > 0;
+          const inUse = document.querySelectorAll('#messages .msg.assistant:not(.ghost)').length > 0;
           if (source === 'chat' && inUse) {
             if (window.Constellation.chat && window.Constellation.chat.attachFiles) {
               window.Constellation.chat.attachFiles([f]);

@@ -1388,87 +1388,131 @@ location.href = "${LEAK}/navigate";
     await app.ev(`document.getElementById('settingsClose').click(); true`);
   });
 
-  // ---------------- Suite N: black hole ----------------
-  // The branch of the chat that never happens, in the writing coach's place. Runs last: it sends
-  // once through the story and once through the thread, then starts a new chat.
+  // ---------------- Suite N: the Black hole, a mode of the chat window ----------------
   current = { name: 'N black hole', failures: 0 };
   console.log('\n== N. black hole ==');
   const GHOST_LINE = 'e2e ghost line: what if the pier burns?';
-  const GHOST_LINE_2 = 'e2e ghost line two: and if Sera lit it?';
+  // Idle = the send button is not Stop on three polls in a row (a fast reply is never seen busy).
+  const bhIdle = async () => {
+    let calm = 0;
+    for (let i = 0; i < 120 && calm < 3; i++) { await sleep(150); calm = (await app.ev(`document.getElementById('send').classList.contains('stop')`)) ? 0 : calm + 1; }
+  };
   const bhSettle = async () => {
     for (let i = 0; i < 40; i++) { if (await app.ev(`Constellation.blackhole.busy()`)) break; await sleep(100); }
-    for (let i = 0; i < 200; i++) { if (!(await app.ev(`Constellation.blackhole.busy()`))) break; await sleep(100); }
+    await bhIdle();
     await sleep(300);
   };
-  let storyLengthN = 0;   // the story of the chat suite N works in, measured by its first turn
-  let storyRolesN = '';   // ...its roles, because that chat may carry a long history
-  await t('the writing coach is gone and the Black hole sits in its place', async () => {
-    await app.ev(`Constellation.blackhole.clear(); Constellation.blackhole.close(); true`);
-    const r = await app.ev(`({ craft: typeof Constellation.craft, overlay: !!document.getElementById('craftOverlay'), button: !!document.getElementById('craftBtn'), bhButton: !!document.getElementById('blackholeBtn'), bridge: !!(window.api && window.api.loadCraftJournal) })`);
-    assert.deepEqual(r, { craft: 'undefined', overlay: false, button: false, bhButton: true, bridge: false });
-    await app.ev(`document.getElementById('blackholeBtn').click(); true`);
-    await sleep(400);
-    assert.equal(await app.ev(`document.getElementById('blackholeOverlay').classList.contains('open')`), true, 'the panel did not open');
-    await app.ev(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); true`);
-    await sleep(300);
-    assert.equal(await app.ev(`document.getElementById('blackholeOverlay').classList.contains('open')`), false, 'Escape did not close it');
-  });
-  await t('a turn: the story rides first as it was sent, with the newest reply; nothing is saved', async () => {
-    await app.ev(`(function () { document.getElementById('input').value = 'blackhole story probe'; document.getElementById('send').click(); return true; })()`);
+  const bhStoryReply = async () => {
     for (let i = 0; i < 60; i++) { if (await app.ev(`document.getElementById('send').classList.contains('stop')`)) break; await sleep(150); }
-    for (let i = 0; i < 200; i++) { if (await app.ev(`!document.getElementById('send').classList.contains('stop')`)) break; await sleep(150); }
-    await sleep(1200);
+    await bhIdle();
+    await sleep(500);
+  };
+  const bhType = (text) => app.ev(`(function () { document.getElementById('input').value = ${JSON.stringify(text)}; return true; })()`);
+  const bhEnter = () => app.ev(`(function () { document.getElementById('input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); return true; })()`);
+  const bhClick = () => app.ev(`document.getElementById('blackholeBtn').click(); true`);
+  const bhView = () => app.ev(`(function () {
+    return { on: Constellation.blackhole.on(), cls: document.body.classList.contains('bh-mode'), pressed: document.getElementById('blackholeBtn').getAttribute('aria-pressed'),
+      story: document.querySelectorAll('#messages .msg:not(.ghost)').length, ghosts: document.querySelectorAll('#messages .msg.ghost').length, edge: document.querySelectorAll('#messages .bh-edge').length,
+      thread: Constellation.blackhole.thread().length, placeholder: document.getElementById('input').placeholder,
+      accent: getComputedStyle(document.documentElement).getPropertyValue('--accent').trim(), sky: window.Constellation.blackholesky.running() };
+  })()`);
+  let storyLengthN = 0;   // the story of the chat suite N works in, measured by its first Black hole line
+  let storyRolesN = '';   // ...and its roles: that chat may carry a long history
+
+  await t('the Black hole is a mode of the chat window, turned on and off by its button, and the old panel is gone', async () => {
+    await app.ev(`document.getElementById('newChat').click(); true`);
+    await sleep(800);
+    assert.equal(await app.ev(`typeof Constellation.craft`), 'undefined');
+    assert.equal(await app.ev(`!!document.getElementById('blackholeOverlay')`), false, 'the old panel is still in the page');
+    await bhType('blackhole story probe');
+    await bhEnter();
+    await bhStoryReply();
+    const before = await bhView();
+    assert.equal(before.on, false);
+    await app.ev(`document.querySelector('#messages .msg:not(.ghost)').__sameNode = 1; true`);   // to prove the story is never redrawn
+    await bhClick();
+    await sleep(600);
+    const on = await bhView();
+    assert.deepEqual([on.on, on.cls, on.pressed, on.sky, on.accent], [true, true, 'true', true, '#ffc873']);
+    assert.deepEqual([on.story, on.ghosts, on.edge, on.thread], [before.story, 0, 1, 0], 'the story changed when the Black hole came on');
+    assert.ok(/never gets out/.test(on.placeholder), on.placeholder);
+    assert.equal(await app.ev(`getComputedStyle(document.querySelector('#messages .msg:not(.ghost) .msg-actions')).display`), 'none', 'the buttons of the story are still showing');
+    assert.equal(await app.ev(`getComputedStyle(document.getElementById('attachBtn')).display`), 'none', 'the attach button is still showing');
+    await bhClick();
+    await sleep(600);
+    const off = await bhView();
+    assert.deepEqual([off.on, off.cls, off.pressed, off.sky, off.edge, off.ghosts], [false, false, null, false, 0, 0]);
+    assert.deepEqual([off.story, off.placeholder, off.accent], [before.story, before.placeholder, before.accent], 'the chat did not come back as it was');
+    assert.equal(await app.ev(`document.querySelector('#messages .msg:not(.ghost)').__sameNode`), 1, 'the story was redrawn');
+  });
+  await t('a line written in the Black hole goes under the story, is sent exactly as typed, and nothing is saved', async () => {
     const sid = await app.ev(`Constellation.sessions.chatId()`);
     assert.ok(sid, 'the chat was not saved');
     const before = await app.ev(`window.api.loadSession(${JSON.stringify(sid)})`, true);
-    await app.ev(`document.getElementById('blackholeBtn').click(); true`);
-    await sleep(300);
-    await app.ev(`(function () { document.getElementById('bhThinking').value = 'off'; document.getElementById('bhInput').value = ${JSON.stringify(GHOST_LINE)}; document.getElementById('bhSend').click(); return true; })()`);
+    await bhClick();
+    await sleep(500);
+    await bhType(GHOST_LINE);
+    await bhEnter();
     await bhSettle();
-    // The story for reference: what was last sent, plus the reply that came back after it.
     const r = await app.ev(`(function () {
-      var last = Constellation.chat.getLastRequest(); var live = Constellation.chat.testCompose(); var newest = live[live.length - 1];
-      var story = (live.length === last.messages.length + 1 && newest && newest.role === 'assistant') ? last.messages.concat([newest]) : last.messages;
       var sent = Constellation.blackhole.lastRequest(); var thread = Constellation.blackhole.thread();
-      return { turns: thread.length, reply: thread[0] && thread[0].reply, error: thread[0] && thread[0].error, onScreen: document.querySelectorAll('#bhThread .bh-turn').length,
-        storyLength: story.length, storyRoles: story.map(function (m) { return m.role; }).join(','), sentLength: sent.length, sameStory: sent.slice(0, story.length).every(function (m, i) { return m.role === story[i].role && m.content === story[i].content; }),
-        ghostRole: sent[sent.length - 1].role, ghost: String(sent[sent.length - 1].content), ghostKeys: Object.keys(sent[sent.length - 1]).sort().join(','),
-        inspectorAt: last.at, button: document.getElementById('bhSend').textContent, cost: document.getElementById('bhCost').textContent };
+      return { turns: thread.length, reply: thread[0] && thread[0].reply, error: thread[0] && thread[0].error, storyAt: Constellation.chat.getLastRequest().at,
+        ghosts: Array.from(document.querySelectorAll('#messages .msg.ghost')).map(function (g) { return g.querySelector('.role').textContent.trim().slice(-3); }),
+        buttons: Array.from(document.querySelectorAll('#messages .msg.ghost .msg-action')).map(function (b) { return b.dataset.action; }),
+        caret: document.querySelectorAll('#messages .msg.ghost .body.caret').length, sendText: document.getElementById('send').textContent, meter: document.getElementById('ctxMeter').textContent,
+        lastLength: sent.length, lastRole: sent[sent.length - 1].role, last: String(sent[sent.length - 1].content), keys: Object.keys(sent[sent.length - 1]).sort().join(','),
+        storyLength: Constellation.compose.ghostStory(Constellation.chat.getLastRequest().messages, Constellation.chat.testCompose()).length };
     })()`);
-    assert.deepEqual([r.turns, r.onScreen], [1, 1]);
-    storyLengthN = r.storyLength;
-    storyRolesN = r.storyRoles;
+    assert.deepEqual([r.turns, r.ghosts, r.buttons, r.caret, r.sendText], [1, ['You', 'GLM'], ['copy', 'copy'], 0, '\u27A4']);
     assert.ok(r.reply && !r.error, 'no reply arrived: ' + r.error);
-    // As close to a prompt in the live chat as it gets: the story exactly as sent, then the line as typed.
-    assert.deepEqual([r.sentLength, r.sameStory, r.ghostRole, r.ghost, r.ghostKeys], [r.storyLength + 1, true, 'user', GHOST_LINE, 'content,role'], 'the request is not the story plus the plain ghost line');
-    assert.equal(r.button, 'Send');
-    assert.ok(/mostly cached/.test(r.cost), r.cost);
-    // A second line: the first line and its answer ride along as plain messages, nothing added.
-    await app.ev(`(function () { document.getElementById('bhInput').value = ${JSON.stringify(GHOST_LINE_2)}; document.getElementById('bhSend').click(); return true; })()`);
-    await bhSettle();
-    const r2 = await app.ev(`(function () {
-      var sent = Constellation.blackhole.lastRequest(); var thread = Constellation.blackhole.thread();
-      return { turns: thread.length, error: String((thread[1] && thread[1].error) || ''),
-        tail: sent.slice(${r.storyLength}).map(function (m) { return m.role + ':' + m.content; }) };
-    })()`);
-    assert.deepEqual(r2, { turns: 2, error: '', tail: ['user:' + GHOST_LINE, 'assistant:' + r.reply, 'user:' + GHOST_LINE_2] }, 'the second turn is not the story, a plain exchange and the new line');
+    // The story as it was last sent, then the line exactly as typed.
+    assert.deepEqual([r.lastLength, r.lastRole, r.last, r.keys], [r.storyLength + 1, 'user', GHOST_LINE, 'content,role'], 'the request is not the story plus the plain line');
+    storyLengthN = r.storyLength;
+    storyRolesN = await app.ev(`Constellation.compose.ghostStory(Constellation.chat.getLastRequest().messages, Constellation.chat.testCompose()).map(function (m) { return m.role; }).join(',')`);
+    assert.ok(/story as it was last sent/.test(await app.ev(`document.getElementById('ctxMeter').title`)), 'the meter does not speak of the Black hole');
+    assert.equal(await app.ev(`Constellation.chat.getLastRequest().at`), r.storyAt, 'the Black hole overwrote the inspector');
     const after = await app.ev(`window.api.loadSession(${JSON.stringify(sid)})`, true);
-    assert.equal(after.messages.length, before.messages.length, 'the ghost turns were written into the chat');
-    assert.equal(JSON.stringify(after).indexOf('e2e ghost line'), -1, 'a ghost line reached the session file');
-    assert.equal(await app.ev(`Constellation.chat.getLastRequest().at`), r.inspectorAt, 'the thread overwrote the inspector');
+    assert.equal(after.messages.length, before.messages.length, 'the Black hole line was written into the chat');
+    assert.equal(JSON.stringify(after).indexOf('ghost line'), -1, 'the Black hole line reached the session file');
+  });
+  await t('turning it off takes the Black hole messages away and leaves the story as it was; on again brings the thread back', async () => {
+    const before = await bhView();
+    await bhClick();
+    await sleep(600);
+    const off = await bhView();
+    assert.deepEqual([off.on, off.ghosts, off.edge, off.thread, off.story], [false, 0, 0, 1, before.story]);
+    await bhClick();
+    await sleep(600);
+    const on = await bhView();
+    assert.deepEqual([on.on, on.ghosts, on.edge, on.thread], [true, 2, 1, 1]);
+    await bhType('e2e ghost line two: and if Sera lit it?');
+    await bhEnter();
+    await bhSettle();
+    const r = await app.ev(`(function () {
+      var sent = Constellation.blackhole.lastRequest(); var thread = Constellation.blackhole.thread();
+      return { turns: thread.length, error: String((thread[1] || {}).error || ''), length: sent.length, roles: sent.map(function (m) { return m.role; }).join(','), last: String(sent[sent.length - 1].content) };
+    })()`);
+    assert.deepEqual(r, { turns: 2, error: '', length: storyLengthN + 3, roles: storyRolesN + ',user,assistant,user', last: 'e2e ghost line two: and if Sera lit it?' }, 'the second line does not carry the first exchange along');
   });
   await t('the story ends on the last reply with words: a line stopped before its first word, and a failed send, are left out', async () => {
-    await app.ev(`Constellation.blackhole.clear(); true`);   // the thread starts over; the panel is still open
-    // Idle = the send button is not Stop on three polls in a row (a fast failure is never seen busy).
-    const idle = async () => {
-      let calm = 0;
-      for (let i = 0; i < 120 && calm < 3; i++) { await sleep(150); calm = (await app.ev(`document.getElementById('send').classList.contains('stop')`)) ? 0 : calm + 1; }
-    };
-    const mainSend = (text) => app.ev(`(function () { document.getElementById('input').value = ${JSON.stringify(text)}; document.getElementById('send').click(); return true; })()`);
-    const ghost = async (line) => {
-      await app.ev(`(function () { document.getElementById('bhInput').value = ${JSON.stringify(line)}; document.getElementById('bhSend').click(); return true; })()`);
-      await bhSettle();
-    };
+    await app.ev(`Constellation.blackhole.clear(); true`);   // the thread starts over; the mode is still on
+    // The story gets a send that is stopped before any word, then one that fails. The Black hole
+    // is off for those, because the prompt box belongs to it while it is on.
+    await bhClick();
+    await bhType('SILENTSTART e2e stopped line');
+    await bhEnter();
+    for (let i = 0; i < 80; i++) { if (await app.ev(`document.getElementById('send').classList.contains('stop')`)) break; await sleep(50); }
+    await sleep(500);
+    await app.ev(`document.getElementById('send').click(); true`);   // Stop, long before the first word
+    await bhIdle();
+    await sleep(900);
+    assert.equal(await app.ev(`Constellation.blackhole.on()`), false, 'a story send found the Black hole on');
+    await bhClick();
+    await sleep(400);
+    assert.equal(await app.ev(`Constellation.blackhole.thread().length`), 0, 'the thread survived a reply of the story');
+    await bhType('e2e ghost line: after a stop');
+    await bhEnter();
+    await bhSettle();
     const shape = () => app.ev(`(function () {
       var sent = Constellation.blackhole.lastRequest(); var thread = Constellation.blackhole.thread();
       return { length: sent.length, roles: sent.map(function (m) { return m.role; }).join(','), last: String(sent[sent.length - 1].content),
@@ -1477,29 +1521,97 @@ location.href = "${LEAK}/navigate";
         oddLines: sent.filter(function (m) { return /SILENTSTART|FAILFAST/.test(String(m.content)); }).length,
         turns: thread.length, error: String((thread[thread.length - 1] || {}).error || '') };
     })()`);
-    await mainSend('SILENTSTART e2e stopped line');
-    for (let i = 0; i < 80; i++) { if (await app.ev(`document.getElementById('send').classList.contains('stop')`)) break; await sleep(50); }
-    await sleep(500);
-    await app.ev(`document.getElementById('send').click(); true`);   // Stop, long before the first word
-    await idle();
-    await sleep(900);
-    await ghost('e2e ghost line: after a stop');
     assert.deepEqual(await shape(), { length: storyLengthN + 1, roles: storyRolesN + ',user', last: 'e2e ghost line: after a stop', emptyReply: false, twice: false, oddLines: 0, turns: 1, error: '' });
-    await mainSend('FAILFAST e2e failed line');
-    await idle();
+    await bhClick();
+    await bhType('FAILFAST e2e failed line');
+    await bhEnter();
+    await bhIdle();
     await sleep(1200);
-    await ghost('e2e ghost line: after a failure');
-    // The thread keeps its first exchange, so this request is the story, that exchange, and the new line.
-    assert.deepEqual(await shape(), { length: storyLengthN + 3, roles: storyRolesN + ',user,assistant,user', last: 'e2e ghost line: after a failure', emptyReply: false, twice: false, oddLines: 0, turns: 2, error: '' });
+    await bhClick();
+    await sleep(400);
+    await bhType('e2e ghost line: after a failure');
+    await bhEnter();
+    await bhSettle();
+    // That failed send was a send of the story, so it emptied the Black hole: this is a new thread.
+    assert.deepEqual(await shape(), { length: storyLengthN + 1, roles: storyRolesN + ',user', last: 'e2e ghost line: after a failure', emptyReply: false, twice: false, oddLines: 0, turns: 1, error: '' });
   });
-  await t('the thread clears when the chat changes', async () => {
-    assert.equal(await app.ev(`Constellation.blackhole.thread().length`), 2);
+  await t('it empties when the story gets a new reply, and when the chat changes', async () => {
+    await bhClick();
+    await bhType('blackhole story probe two');
+    await bhEnter();
+    await bhStoryReply();
+    await bhClick();
+    await sleep(500);
+    const on = await bhView();
+    assert.deepEqual([on.on, on.thread, on.ghosts, on.edge], [true, 0, 0, 1], 'the thread survived a new reply of the story');
     await app.ev(`document.getElementById('newChat').click(); true`);
     await sleep(800);
-    assert.equal(await app.ev(`Constellation.blackhole.thread().length`), 0);
-    await app.ev(`Constellation.blackhole.close(); true`);
+    const fresh = await bhView();
+    assert.deepEqual([fresh.on, fresh.cls, fresh.thread, fresh.ghosts, fresh.edge, fresh.sky], [false, false, 0, 0, 0, false]);
   });
-
+  await t('what protects the story: drafts, Stop, Empty, a waiting file, and the button while the story replies', async () => {
+    const box = () => app.ev(`JSON.stringify({ value: document.getElementById('input').value, on: Constellation.blackhole.on(), ghosts: document.querySelectorAll('#messages .msg.ghost').length, thread: Constellation.blackhole.thread().length })`);
+    // The story's draft and the Black hole's words never mix.
+    await bhType('story draft words');
+    await bhClick();
+    await sleep(400);
+    assert.deepEqual(JSON.parse(await box()), { value: '', on: true, ghosts: 0, thread: 0 });
+    await bhType('ghost words not sent');
+    await bhClick();
+    await sleep(400);
+    assert.deepEqual(JSON.parse(await box()), { value: 'story draft words', on: false, ghosts: 0, thread: 0 });
+    await bhClick();
+    await sleep(400);
+    assert.deepEqual(JSON.parse(await box()), { value: 'ghost words not sent', on: true, ghosts: 0, thread: 0 });
+    // Nothing typed in the Black hole is saved as the draft of the story.
+    assert.equal(await app.ev(`(function () {
+      var s = Constellation.sessions, orig = s.saveDraft, n = 0; s.saveDraft = function (v) { n++; return orig(v); };
+      var i = document.getElementById('input'); i.value = 'typed in the black hole'; i.dispatchEvent(new Event('input', { bubbles: true }));
+      s.saveDraft = orig; i.value = '';
+      return n;
+    })()`), 0);
+    // Stop keeps what arrived.
+    await bhType('SLOWDRAG a slow answer please');
+    await bhEnter();
+    for (let i = 0; i < 40; i++) { if (await app.ev(`Constellation.blackhole.busy()`)) break; await sleep(100); }
+    assert.deepEqual(await app.ev(`[Constellation.blackhole.busy(), document.getElementById('send').classList.contains('stop'), document.querySelectorAll('#messages .msg.ghost .body.caret').length]`), [true, true, 1], 'while the reply comes the button is not Stop');
+    await sleep(1200);
+    await app.ev(`document.getElementById('send').click(); true`);
+    await bhIdle();
+    await sleep(300);
+    const stopped = await app.ev(`(function () { return { busy: Constellation.blackhole.busy(), stop: document.getElementById('send').classList.contains('stop'), text: document.getElementById('send').textContent, caret: document.querySelectorAll('#messages .msg.ghost .body.caret').length, kept: String(Constellation.blackhole.thread()[0].reply).length, ghosts: document.querySelectorAll('#messages .msg.ghost').length }; })()`);
+    assert.deepEqual([stopped.busy, stopped.stop, stopped.text, stopped.caret, stopped.ghosts], [false, false, '\u27A4', 0, 2]);
+    assert.ok(stopped.kept > 0, 'Stop kept nothing of the reply');
+    // Empty.
+    assert.equal(await app.ev(`(document.querySelector('#messages .bh-edge .bh-clear') || {}).textContent || ''`), 'Empty', 'the line does not offer Empty');
+    await app.ev(`document.querySelector('#messages .bh-edge .bh-clear').click(); true`);
+    await sleep(400);
+    assert.deepEqual(JSON.parse(await box()), { value: '', on: true, ghosts: 0, thread: 0 });
+    assert.equal(await app.ev(`!!document.querySelector('#messages .bh-edge .bh-clear')`), false, 'Empty is still offered with nothing to empty');
+    // A file waiting for the story holds the line back.
+    await app.ev(`Constellation.chat.attachFiles([new File(['tide table'], 'tide-table.md', { type: 'text/plain' })]); true`);
+    for (let i = 0; i < 40; i++) { if ((await app.ev(`document.querySelectorAll('#attachments .attach-chip').length`)) >= 1) break; await sleep(100); }
+    await bhType('a line with a file waiting');
+    await bhEnter();
+    await sleep(500);
+    // (Each message on screen is its own element and lingers a while: read the newest one.)
+    assert.deepEqual(await app.ev(`[document.querySelectorAll('#messages .msg.ghost').length, Constellation.blackhole.thread().length, ((Array.from(document.querySelectorAll('.toast')).pop() || {}).textContent || ''), document.getElementById('input').value]`),
+      [0, 0, 'The Black hole takes words only. Send or remove the attachments first.', 'a line with a file waiting'], 'the line went in with a file waiting');
+    await app.ev(`document.getElementById('input').value = ''; true`);
+    // The button does nothing while the story is replying.
+    await bhClick();
+    await sleep(400);
+    await bhType('SLOWDRAG the story is busy now');
+    await bhEnter();
+    await sleep(500);
+    await bhClick();
+    assert.deepEqual(await app.ev(`[Constellation.blackhole.on(), ((Array.from(document.querySelectorAll('.toast')).pop() || {}).textContent || '')]`), [false, 'Wait for the reply to finish.']);
+    await app.ev(`document.getElementById('send').click(); true`);
+    await bhIdle();
+    await app.ev(`document.getElementById('newChat').click(); true`);
+    await sleep(800);
+    assert.equal(await app.ev(`Constellation.blackhole.on()`), false);
+  });
 
   // ---------------- Suite O: attachment rail ----------------
   current = { name: 'O attachment rail', failures: 0 };
@@ -1564,6 +1676,57 @@ location.href = "${LEAK}/navigate";
     await app.ev(`document.getElementById('newChat').click(); true`);
     await sleep(900);
     assert.deepEqual(await app.ev(`[document.getElementById('attachRail').hidden, document.querySelectorAll('#attachRail .rail-star').length]`), [true, 0]);
+  });
+
+  // ---------------- Suite P: thinking control ----------------
+  current = { name: 'P thinking control', failures: 0 };
+  console.log('\n== P. thinking control ==');
+  await t("the Thinking control in the top bar holds the chat's own level; Settings and the wire follow it", async () => {
+    const waitIdle = async () => {
+      for (let i = 0; i < 60; i++) { if (await app.ev(`document.getElementById('send').classList.contains('stop')`)) break; await sleep(150); }
+      let calm = 0;
+      for (let i = 0; i < 120 && calm < 3; i++) { await sleep(150); calm = (await app.ev(`document.getElementById('send').classList.contains('stop')`)) ? 0 : calm + 1; }
+      await sleep(400);
+    };
+    const set = (v) => app.ev(`(function () { var s = document.getElementById('topThinking'); s.value = ${JSON.stringify(v)}; s.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
+    const shown = () => app.ev(`(function () { var o = Constellation.chat.getOptions(); return [document.getElementById('topThinking').value, !!o.thinking, o.reasoningEffort]; })()`);
+    const wire = async () => { const r = await fetch('http://127.0.0.1:7391/last-body'); const j = await r.json(); return [j.reasoning_effort === undefined ? 'absent' : j.reasoning_effort]; };
+    const send = (text) => app.ev(`(function () { document.getElementById('input').value = ${JSON.stringify(text)}; document.getElementById('send').click(); return true; })()`);
+    const atStart = await shown();
+    assert.equal(atStart[0], atStart[1] ? atStart[2] : 'off', 'the control does not show what the chat holds: ' + JSON.stringify(atStart));
+    assert.equal(await app.ev(`Array.from(document.getElementById('topThinking').options).map(function (o) { return o.value; }).join(',')`), 'off,minimal,low,high,max');
+    await set('low');
+    assert.deepEqual(await shown(), ['low', true, 'low']);
+    await send('thinking probe one');
+    await waitIdle();
+    assert.deepEqual(await wire(), ['low'], 'the wire did not follow the control');
+    await set('off');
+    assert.deepEqual(await shown(), ['off', false, 'low'], 'Off should keep the level');
+    await send('thinking probe two');
+    await waitIdle();
+    assert.deepEqual(await wire(), ['absent']);
+    await set('max');
+    assert.deepEqual(await shown(), ['max', true, 'max']);
+    await app.ev(`document.getElementById('brandBtn').click(); true`);
+    await sleep(900);
+    assert.deepEqual(await app.ev(`[document.getElementById('thinkingInput').checked, document.getElementById('effortInput').value]`), [true, 'max'], 'Settings shows something else');
+    await app.ev(`document.getElementById('settingsClose').click(); true`);
+    await sleep(400);
+    await app.ev(`Constellation.chat.setOptions({ thinking: true, reasoningEffort: 'xhigh' }); true`);
+    assert.equal((await shown())[0], 'xhigh', 'a level it has no option for is not shown');
+    await app.ev(`Constellation.chat.setOptions({ thinking: ${atStart[1]}, reasoningEffort: ${JSON.stringify(atStart[2])} }); true`);
+    // In the Black hole the control holds the thread's own level, and the level of the chat does not move.
+    const chatLevel = await shown();
+    await app.ev(`document.getElementById('blackholeBtn').click(); true`);
+    await sleep(500);
+    await set('low');
+    assert.deepEqual(await app.ev(`[document.getElementById('topThinking').value, Constellation.blackhole.levelValue()]`), ['low', 'low'], 'the control does not hold the level of the Black hole');
+    assert.deepEqual((await shown()).slice(1), chatLevel.slice(1), 'the level of the chat moved with the Black hole');
+    await app.ev(`document.getElementById('blackholeBtn').click(); true`);
+    await sleep(500);
+    assert.equal((await shown())[0], chatLevel[0], 'off the Black hole, the control does not show the chat again');
+    await app.ev(`document.getElementById('newChat').click(); true`);
+    await sleep(800);
   });
 
   // ---------------- error budget ----------------
