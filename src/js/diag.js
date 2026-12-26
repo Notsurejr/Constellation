@@ -12,6 +12,7 @@ Constellation.diag = (function () {
     keys: 60,      // keystroke counts per 10s bucket — RATE only, never text
     events: 60,    // named events (color flares, render finishes, …)
     spanRec: 16,   // recent timings per named span
+    fps: 72,       // one frame-rate sample per 5s: the last 6 minutes
   };
   const heap = [];        // {t, used, total} — renderer JS heap (KB)
   const frames = [];      // {t, ms}
@@ -19,6 +20,7 @@ Constellation.diag = (function () {
   const keys = [];        // {t, n}
   const events = [];      // {t, kind, detail}
   const spans = {};       // name -> {last, max, count, rec: [{t, ms}]}
+  const fpsHist = [];     // {t, fps} — frames a second: shows WHEN the app turned slow
   let bootedAt = performance.now();
   let fpsAvg = 0, frameCount = 0, frameWinT = performance.now();
 
@@ -55,7 +57,7 @@ Constellation.diag = (function () {
         frameCount++;
         if (dt > 50) push(frames, { t: Date.now(), ms: Math.round(dt) }, MAX.frames);
       }
-      if (t - frameWinT >= 5000) { fpsAvg = Math.round((frameCount * 1000) / (t - frameWinT)); frameCount = 0; frameWinT = t; }
+      if (t - frameWinT >= 5000) { fpsAvg = Math.round((frameCount * 1000) / (t - frameWinT)); frameCount = 0; frameWinT = t; push(fpsHist, { t: Date.now(), fps: fpsAvg }, MAX.fps); }
       requestAnimationFrame(loop);
     });
     // Scroll movements on the chat — the raw trail a jump-when-finishes leaves behind.
@@ -101,7 +103,7 @@ Constellation.diag = (function () {
   function payload() {
     return {
       snapshot: snapshot(),
-      heap: heap.slice(), frames: frames.slice(), scrolls: scrolls.slice(),
+      heap: heap.slice(), frames: frames.slice(), scrolls: scrolls.slice(), fps: fpsHist.slice(),
       keys: keys.slice(), events: events.slice(),
       spans: Object.keys(spans).map(function (k) { return { name: k, last: spans[k].last, max: spans[k].max, count: spans[k].count, rec: spans[k].rec.slice() }; }),
     };

@@ -29,6 +29,16 @@ module the unit suite may import besides the UMD/CommonJS modules that already e
 themselves (`engines.js`, `compose.js`, `cardcompile.js`, `mdexport.js`). Everything else
 (needs DOM or Electron) is covered by e2e/chaos.
 
+## Graphics
+
+The engine gives up on the graphics card after its graphics process has died three times in a session, and draws on the processor from then on: frames cost three to nine times more. The app switches that limit off (`main.js`). The experiment that showed it, and that shows the fix, stops the graphics process of a lab instance and watches what a frame costs:
+
+```bash
+node tests/graphics/gpu-loss.mjs 4
+```
+
+It uses the lab's probe port (9231) and a throwaway profile, and stops only the graphics process of the instance it started itself. The frame cost should be the same after every stop. Suite R checks that the setting is on, that the card is in use, and that the diagnostics report says so.
+
 ## Workbench
 
 The full suite is the release gate: it boots the app and runs everything, which makes it a costly place to learn that a new check has a wrong id or a miscounted number. A check that needs the real app is written first against the workbench, where the app stays up and a run takes seconds:

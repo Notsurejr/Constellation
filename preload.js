@@ -16,6 +16,8 @@ contextBridge.exposeInMainWorld('api', {
   loadDisplayFilters: () => ipcRenderer.invoke('displayfilters:load'),
   saveDisplayFilters: (text) => ipcRenderer.invoke('displayfilters:save', text),
   diagReport: (payload) => ipcRenderer.invoke('diag:report', payload),
+  graphicsStatus: () => ipcRenderer.invoke('graphics:status'),
+  onGraphicsLost: (cb) => { const h = (_e, d) => cb(d); ipcRenderer.on('graphics:lost', h); return () => ipcRenderer.removeListener('graphics:lost', h); },
   loadModes: () => ipcRenderer.invoke('modes:load'),
   saveMode: (name, content) => ipcRenderer.invoke('modes:save', name, content),
   loadProject: () => ipcRenderer.invoke('project:load'),

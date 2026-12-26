@@ -1786,6 +1786,21 @@ location.href = "${LEAK}/navigate";
     assert.equal(after.replies, 2);
   });
 
+  // ---------------- Suite R: graphics ----------------
+  current = { name: 'R graphics', failures: 0 };
+  console.log('\n== R. graphics ==');
+  await t('the engine never gives up on the graphics card, and the report says what happened to it', async () => {
+    const g = await app.ev(`window.api.graphicsStatus()`, true);
+    assert.deepEqual([g.crashLimitOff, g.compositing], [true, 'enabled'], 'the graphics state is not what the fix assumes: ' + JSON.stringify({ off: g.crashLimitOff, compositing: g.compositing }));
+    assert.ok(Array.isArray(g.events) && typeof g.deaths === 'number', 'the graphics record is missing');
+    const res = await app.ev(`window.api.diagReport(window.Constellation.diag.payload())`, true);
+    assert.ok(res && res.ok && res.path, 'no report was written: ' + JSON.stringify(res));
+    const text = fs.readFileSync(res.path, 'utf8');
+    assert.ok(/^graphics\tcompositing enabled, .*crash limit off true, graphics process deaths \d+$/m.test(text), 'the graphics line is missing or different');
+    assert.ok(text.includes('== GRAPHICS EVENTS (the graphics process dying, the machine sleeping and waking) =='), 'the graphics events section is missing');
+    assert.ok(/== FRAME RATE \(frames a second, one sample per 5s, oldest first\) ==\r?\n\S+\t\d+/.test(text), 'the frame-rate section has no samples');
+  });
+
   // ---------------- error budget ----------------
   current = { name: 'D global error budget', failures: 0 };
 const thrownAll = app.events.filter((e) => e.method === 'Runtime.exceptionThrown');

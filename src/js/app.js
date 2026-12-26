@@ -148,6 +148,13 @@ window.addEventListener('DOMContentLoaded', async () => {
   }
   if (window.Constellation && window.Constellation.diag) {
     window.Constellation.diag.init();   // flight recorder — boots early so the first events land
+    // If the graphics card is ever gone for good, the app is slow until it is restarted: say so, once.
+    if (window.api && window.api.onGraphicsLost) {
+      window.api.onGraphicsLost(() => {
+        window.Constellation.diag.note('graphics', 'card given up: drawing on the processor');
+        Constellation.toast('Constellation lost your graphics card and is drawing on the processor, which makes it slow. Restarting the app brings it back.', 12000);
+      });
+    }
   }
   if (window.Constellation && window.Constellation.sessions) {
     window.Constellation.sessions.init();

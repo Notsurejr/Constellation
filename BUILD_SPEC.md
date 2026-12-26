@@ -17,6 +17,7 @@ The app is a **client**, not a model: it holds no intelligence of its own. It pa
 | Concern | Choice | Why |
 |---|---|---|
 | Desktop runtime | **Electron 45** | Real installable app from web tech; full visual control; one language end-to-end. |
+| Graphics | The engine's limit on graphics-process crashes is switched off (`main.js`) | Left alone, the engine gave up on the card after the third crash in a session and drew on the processor: frames three to nine times slower. |
 | Renderer | **Vanilla JS** (no framework, no build step) | Readable; zero compilation; easy for a non-programmer to follow. |
 | LLM client | **`openai` SDK v7** (CommonJS) against any OpenAI-compatible endpoint | Standard, well-tested streaming; forwards provider-specific extras. |
 | Markdown | **`marked`** (vendored UMD) + a DOM-tree sanitizer | Live formatting of model output. |

@@ -50,6 +50,55 @@ const { SETTINGS_SPEC, readSetting, clamp, safeId, cardId, extractCardFromPng, n
 if (process.env.CONSTELLATION_USER_DATA) app.setPath('userData', process.env.CONSTELLATION_USER_DATA);
 else if (!app.isPackaged) app.setPath('userData', path.join(__dirname, '..', '.lab-sandbox', 'roaming', 'constellation'));
 
+// ---------- Graphics ----------
+// The engine restarts its graphics process whenever it dies (a driver reset around sleep or
+// wake does that), but after the third death in a session it gives up on the card and draws
+// everything on the processor instead: a frame then costs three to nine times more for the rest
+// of the session, and only restarting the app brought the card back. That limit is switched
+// off here, so the card is always tried again. What happens to it is kept for the diagnostics
+// report, and if the card is ever gone for good the reader is told so, once.
+app.commandLine.appendSwitch('disable-gpu-process-crash-limit');
+const GRAPHICS_EVENTS = [];   // [{ t, what }], newest last
+let graphicsWindow = null;
+let cardAnnounced = false;
+function noteGraphics(what) {
+  GRAPHICS_EVENTS.push({ t: Date.now(), what: String(what) });
+  if (GRAPHICS_EVENTS.length > 40) GRAPHICS_EVENTS.shift();
+}
+function graphicsStatus() {
+  let s = null;
+  try { s = app.getGPUFeatureStatus(); } catch (e) { /* asked before the app is ready */ }
+  return {
+    crashLimitOff: app.commandLine.hasSwitch('disable-gpu-process-crash-limit'),
+    compositing: s ? s.gpu_compositing : null,
+    status: s,
+    deaths: GRAPHICS_EVENTS.filter((e) => e.what.indexOf('graphics process gone') === 0).length,
+    events: GRAPHICS_EVENTS.slice(),
+  };
+}
+// A moment after the graphics process died the engine has started a new one. If the card is
+// not back by then, the app is slow until it is restarted: the reader is told so, once.
+function checkGraphics() {
+  const g = graphicsStatus();
+  if (cardAnnounced || !g.compositing || g.compositing === 'enabled') return;
+  cardAnnounced = true;
+  noteGraphics('card given up: compositing ' + g.compositing);
+  try {
+    if (graphicsWindow && !graphicsWindow.isDestroyed()) graphicsWindow.webContents.send('graphics:lost', { compositing: g.compositing });
+  } catch (e) { /* the window is closing */ }
+}
+app.on('child-process-gone', (_e, d) => {
+  if (!d || d.type !== 'GPU' || d.reason === 'clean-exit') return;
+  noteGraphics('graphics process gone: ' + d.reason + ' (' + (d.exitCode | 0) + ')');
+  setTimeout(checkGraphics, 4000);
+});
+app.whenReady().then(() => {
+  const { powerMonitor } = require('electron');
+  powerMonitor.on('suspend', () => noteGraphics('machine to sleep'));
+  powerMonitor.on('resume', () => noteGraphics('machine woke'));
+});
+ipcMain.handle('graphics:status', () => graphicsStatus());
+
 // Writable user data lives in the OS app-data folder — safe inside a packaged .exe and
 // survives reinstalls/updates. (app.getPath is available once 'electron' is required.)
 const USER_DATA_DIR = app.getPath('userData');
@@ -111,6 +160,7 @@ function createWindow() {
     },
   });
   win.setMenuBarVisibility(false);
+  graphicsWindow = win;   // where "the card is gone" is announced
   win.loadFile(path.join(__dirname, 'src', 'index.html'));
 
   // Security: the chat must never navigate away or spawn raw Electron windows. External links
@@ -439,10 +489,15 @@ ipcMain.handle('diag:report', (_e, payload) => {
     L.push('electron\t' + process.versions.electron);
     L.push('platform\t' + process.platform + ' ' + process.arch);
     L.push('main uptime\t' + Math.round(process.uptime() / 60) + ' min');
+    const g = graphicsStatus();
+    L.push('graphics\tcompositing ' + g.compositing + ', webgl ' + (g.status ? g.status.webgl : null) + ', 2d canvas ' + (g.status ? g.status['2d_canvas'] : null) + ', raster ' + (g.status ? g.status.rasterization : null) + ', crash limit off ' + g.crashLimitOff + ', graphics process deaths ' + g.deaths);
     L.push('');
     L.push('== MAIN PROCESS MEMORY (MB, 15s apart, oldest first) ==');
     row(['time', 'rss', 'heap', 'external']);
     for (const s of DIAG_MAIN) row([new Date(s.t).toISOString(), s.rss, s.heap, s.ext]);
+    L.push('');
+    L.push('== GRAPHICS EVENTS (the graphics process dying, the machine sleeping and waking) ==');
+    for (const e of g.events) row([new Date(e.t).toISOString(), e.what]);
     L.push('');
     L.push('== SNAPSHOT (renderer, at capture) ==');
     const snap = p.snapshot || {};
@@ -454,6 +509,9 @@ ipcMain.handle('diag:report', (_e, payload) => {
     L.push('');
     L.push('== LONG FRAMES (>50ms) ==');
     for (const f of (p.frames || [])) row([new Date(f.t).toISOString(), f.ms + 'ms']);
+    L.push('');
+    L.push('== FRAME RATE (frames a second, one sample per 5s, oldest first) ==');
+    for (const s of (p.fps || [])) row([new Date(s.t).toISOString(), s.fps]);
     L.push('');
     L.push('== SCROLL TRAIL (delta>60px always kept; else at most one per 250ms) ==');
     row(['time', 'scrollTop', 'deltaPx']);

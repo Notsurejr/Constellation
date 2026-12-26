@@ -4,6 +4,7 @@
 
 ### Fixed
 
+- **The app no longer turns slow after it has been open a long time.** The engine restarts its graphics process whenever it dies, as it can around sleep and wake, but after the third time in a session it gave up on the graphics card and drew everything on the processor instead. That limit is now switched off, so the card is always tried again. If it is ever gone for good, the app says so once, because a restart brings it back.
 - **The glow on a colour word comes back when you return to a line.** It went out when you scrolled away and then stayed dark on that same line, because to the app nothing looked changed.
 - **The page no longer jumps up the chat when a reply finishes.** If you were reading inside a long reply as it finished, and an earlier reply opened with the same words (a status box at the top of every reply), the app looked for the paragraph at the top of the screen by its opening words, found the earlier one, and jumped there. It now looks inside the same reply.
 - **The glow that sits on a colour word** is parked where the word lands. A fresh message slides up into place when a chat opens, and the glow used to be parked wherever the slide had got to, so it could sit a few pixels low.
@@ -11,6 +12,7 @@
 ### Changed
 
 - **Dependencies brought up to date.** Electron 31 to 45 (the engine inside the app moves from Chrome 126 and Node 20 to Chrome 156 and Node 24), electron-builder 24 to 26, `openai` 4 to 7 and `@huggingface/transformers` 4.2 to 4.3. This closes the high-severity advisories against the old Electron, the old builder and the old transformers. Saved API keys keep working: a key locked by the old Electron opens with the new one. The tests and the installer build now run on Node 24.
+- **The diagnostics report shows the graphics.** Whether the card is in use, each time the graphics process died, when the machine slept and woke, and the frame rate over the last six minutes, so a slowdown can be placed in time.
 - **A smaller package.** The new embedding runtime brings its binaries for five systems. Only the Windows x64 ones are packed now: the installer is 177 MB, against 236 MB without the cut. It is still 14 MB above the previous release, which is Electron itself being larger.
 
 ### Removed
