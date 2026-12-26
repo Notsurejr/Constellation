@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## v0.12.14 — Perihelion
+
+The app no longer turns slow after a long session, the page no longer jumps up the chat when a reply finishes, and everything it is built on is brought up to date.
 
 ### Fixed
 
@@ -18,6 +20,10 @@
 ### Removed
 
 - **The icon tool.** The app icon is written by the icon script itself now. The icon file is unchanged, byte for byte.
+
+The automated test suite now runs 272 checks (147 unit, 99 end-to-end, 26 chaos).
+
+Upgrading is safe: chats, settings, keys, lorebooks and panes keep their state.
 
 ## v0.12.13 — Singularity
 
