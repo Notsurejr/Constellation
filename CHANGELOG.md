@@ -4,6 +4,8 @@
 
 ### Fixed
 
+- **The glow on a colour word comes back when you return to a line.** It went out when you scrolled away and then stayed dark on that same line, because to the app nothing looked changed.
+- **The page no longer jumps up the chat when a reply finishes.** If you were reading inside a long reply as it finished, and an earlier reply opened with the same words (a status box at the top of every reply), the app looked for the paragraph at the top of the screen by its opening words, found the earlier one, and jumped there. It now looks inside the same reply.
 - **The glow that sits on a colour word** is parked where the word lands. A fresh message slides up into place when a chat opens, and the glow used to be parked wherever the slide had got to, so it could sit a few pixels low.
 
 ### Changed

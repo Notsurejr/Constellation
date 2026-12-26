@@ -84,7 +84,10 @@ Constellation.chat = (function () {
   // viewport's top edge; restoreScrollAnchor() puts it back where it was. Survives the streaming
   // body's innerHTML replacement via a text-match fallback — normalized, because the settled
   // final parse drops markup characters the streaming parse showed (a partial `*bold` keeps its
-  // asterisks; the closed one doesn't).
+  // asterisks; the closed one doesn't). The fallback looks inside the block's own message and
+  // takes the match nearest to where the block was: a chat that repeats a block (a status box at
+  // the top of every reply) has the same opening words further up, and the first match from the
+  // top used to throw the page there.
   const ANCHOR_BLOCKS = '.role, .think-block, .think-body, .body p, .body li, .body pre, .body h1, .body h2, .body h3, .body h4, .msg-meta, .body';
   const anchorKey = (s) => s.replace(/[*_~`]/g, '').replace(/\s+/g, ' ').trim();
   function captureScrollAnchor(preferOutside) {
@@ -94,7 +97,7 @@ Constellation.chat = (function () {
       const r = b.getBoundingClientRect();
       if (r.height === 0) continue;
       if (r.bottom < viewTop || r.top > viewTop) continue;   // must straddle the viewport's top edge
-      const entry = { el: b, h: r.height, text: (b.textContent || '').trim().slice(0, 80), off: r.top - viewTop };
+      const entry = { el: b, h: r.height, text: (b.textContent || '').trim().slice(0, 80), off: r.top - viewTop, home: b.closest('.msg') };
       if (!best || r.height < best.h) best = entry;
       if (preferOutside && preferOutside.contains(b)) continue;   // the streaming body's blocks die at the final re-parse — stable blocks win
       if (!bestStable || r.height < bestStable.h) bestStable = entry;
@@ -107,8 +110,14 @@ Constellation.chat = (function () {
     let target = (a.el && a.el.isConnected) ? a.el : null;
     if (!target) {
       const key = anchorKey(a.text || '');
-      for (const b of messagesEl.querySelectorAll(ANCHOR_BLOCKS)) {
-        if (anchorKey((b.textContent || '').trim().slice(0, 80)) === key && b.getBoundingClientRect().height > 0) { target = b; break; }
+      const scope = (a.home && a.home.isConnected) ? a.home : messagesEl;   // the message outlives the redraw of its reply
+      let bestDist = Infinity;
+      for (const b of scope.querySelectorAll(ANCHOR_BLOCKS)) {
+        if (anchorKey((b.textContent || '').trim().slice(0, 80)) !== key) continue;
+        const r = b.getBoundingClientRect();
+        if (r.height <= 0) continue;
+        const dist = Math.abs((r.top - viewTop) - a.off);
+        if (dist < bestDist) { target = b; bestDist = dist; }
       }
     }
     if (target) messagesEl.scrollTop += (target.getBoundingClientRect().top - viewTop) - a.off;

@@ -179,7 +179,7 @@ Constellation.colorfx = (function () {
   function clearQueue() { if (queueTimer) { clearTimeout(queueTimer); queueTimer = null; } queueColors = null; queueIdx = 0; }
   function startQueue(items) { clearQueue(); queueColors = items; queueIdx = 0; playQueueItem(); }
   function playQueueItem() {
-    if (!queueColors || queueIdx >= queueColors.length) { clearQueue(); ensureFlare().style.opacity = '0'; return; }
+    if (!queueColors || queueIdx >= queueColors.length) { clearQueue(); ensureFlare().style.opacity = '0'; lastFlareKey = ''; return; }   // the light goes out, and the gate forgets it
     const item = queueColors[queueIdx];
     if (item && item.el) {
       // The light hops to each word in reading order — a line of colors reads left to right.
@@ -274,7 +274,9 @@ Constellation.colorfx = (function () {
       if (!rgb) continue;
       nearby.push({ el: w, hex: w.dataset.color, rgb: rgb, dist: dist, prox: 1 - dist / params.range, x: c.x, y: wc });
     }
-    if (!nearby.length) { if (!queueColors && f.style.opacity !== '0') f.style.opacity = '0'; return; }
+    // No word nearby: the light goes out, and the gate forgets it, so that coming back to this
+    // same line lights it again (it used to stay dark there, because nothing had "changed").
+    if (!nearby.length) { if (!queueColors && f.style.opacity !== '0') f.style.opacity = '0'; lastFlareKey = ''; return; }
 
     // Clean stale fired entries (words no longer nearby can re-fire next pass).
     const nearbyEls = new Set(nearby.map(function (n) { return n.el; }));

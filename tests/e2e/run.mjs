@@ -881,11 +881,17 @@ try {
     assert.equal(r.raw, DQ + 'Wait,' + DQ, 'quotes:false renders exactly: ' + r.raw);
   });
   await t('the glow is parked on the color word, not on the screen edges', async () => {
+    // The fixture may already be on screen, and loading it resolves before the chat has come to
+    // rest. What is there now is marked, and the wait is for it to be replaced and for the scroll
+    // to stop moving. (Waiting only for the panes passed at once on the old copy, and the app's
+    // own scroll to the bottom then pulled the page away from under the word.)
+    await app.ev(`Array.from(document.querySelectorAll('#messages .codeblock, #messages .g-boom')).forEach(function (x) { x.setAttribute('data-stale', '1'); }); true`);
     await app.ev(`Constellation.sessions.load(${JSON.stringify(K_FIXTURE_ID)})`, true);
-    // wait for a fixture-specific marker (its panes and its projected speech), not a fixed sleep
     let rendered = false;
-    for (let i = 0; i < 60; i++) { rendered = await app.ev(`!!document.querySelector('#messages .codeblock') && !!document.querySelector('#messages .g-boom')`); if (rendered) break; await sleep(200); }
+    for (let i = 0; i < 80; i++) { rendered = await app.ev(`!document.querySelector('#messages [data-stale]') && !!document.querySelector('#messages .codeblock') && !!document.querySelector('#messages .g-boom')`); if (rendered) break; await sleep(100); }
     assert.equal(rendered, true, 'the pristine fixture copy rendered');
+    let lastTop = -1, calm = 0;
+    for (let i = 0; i < 60 && calm < 4; i++) { const top = await app.ev(`document.getElementById('messages').scrollTop`); calm = top === lastTop ? calm + 1 : 0; lastTop = top; await sleep(120); }
     await app.ev(`(function () {
       const m = document.getElementById('messages');
       const words = Array.from(m.querySelectorAll('.colorword'));
@@ -1731,6 +1737,53 @@ location.href = "${LEAK}/navigate";
     assert.equal((await shown())[0], chatLevel[0], 'off the Black hole, the control does not show the chat again');
     await app.ev(`document.getElementById('newChat').click(); true`);
     await sleep(800);
+  });
+
+  // ---------------- Suite Q: the scroll snap at a reply's finish ----------------
+  current = { name: 'Q scroll snap', failures: 0 };
+  console.log('\n== Q. scroll snap ==');
+  await t('a reply that opens like an earlier one does not throw the reader up the chat when it finishes', async () => {
+    await app.ev(`document.getElementById('newChat').click(); true`);
+    await sleep(800);
+    const settled = async () => {   // the reply has arrived, been shown, and its finish step has run
+      for (let i = 0; i < 80; i++) { if (await app.ev(`document.getElementById('send').classList.contains('stop')`)) break; await sleep(100); }
+      for (let i = 0; i < 400; i++) { if (!(await app.ev(`document.getElementById('send').classList.contains('stop')`)) && !(await app.ev(`!!document.querySelector('#messages .body.caret')`))) break; await sleep(100); }
+      await sleep(1200);
+    };
+    const send = (text) => app.ev(`(function () { document.getElementById('input').value = ${JSON.stringify(text)}; document.getElementById('input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); return true; })()`);
+    const place = () => app.ev(`(function () {
+      var m = document.getElementById('messages'); var ms = m.querySelectorAll('.msg.assistant'); var last = ms[ms.length - 1];
+      var top = m.getBoundingClientRect().top;
+      var p = Array.from(m.querySelectorAll('.body p')).find(function (x) { var r = x.getBoundingClientRect(); return r.bottom >= top && r.top <= top + 2; });
+      return { scrollTop: Math.round(m.scrollTop), below: Math.round(m.scrollHeight - m.clientHeight - m.scrollTop), replies: ms.length, atTop: p ? p.textContent.slice(0, 60) : '', inLastReply: p ? !!p.closest('.msg').isSameNode(last) : false };
+    })()`);
+    // The mock's PERFSTREAM script is the same words every time: two replies that open alike.
+    await send('PERFSTREAM the first long reply');
+    await settled();
+    assert.equal((await place()).replies, 1);
+    await send('PERFSTREAM the second long reply');
+    // The reader sits inside the second reply while it is still being shown, far above its end.
+    let inside = null;
+    for (let i = 0; i < 400 && !inside; i++) {
+      const ok = await app.ev(`(function () {
+        var m = document.getElementById('messages'); var ms = m.querySelectorAll('.msg.assistant'); var r = ms[ms.length - 1];
+        if (!r || !r.querySelector('.body.caret') || r.querySelector('.body').textContent.length < 5000) return false;
+        var p = r.querySelectorAll('.body p');
+        if (!p || p.length < 5) return false;
+        p[2].scrollIntoView({ block: 'start' });
+        m.scrollTop += p[2].offsetHeight / 2;
+        return (m.scrollHeight - m.clientHeight - m.scrollTop) > 600;
+      })()`);
+      if (ok) inside = await place(); else await sleep(50);
+    }
+    assert.ok(inside && inside.inLastReply, 'the reader never got inside the second reply: ' + JSON.stringify(inside));
+    await settled();
+    await sleep(1200);
+    const after = await place();
+    assert.ok(after.inLastReply, 'the reader was thrown out of the reply: ' + JSON.stringify({ before: inside, after }));
+    assert.ok(Math.abs(after.scrollTop - inside.scrollTop) <= 2, 'the page moved when the reply finished: ' + JSON.stringify({ before: inside.scrollTop, after: after.scrollTop }));
+    assert.equal(after.atTop, inside.atTop, 'another paragraph is under the top edge');
+    assert.equal(after.replies, 2);
   });
 
   // ---------------- error budget ----------------
