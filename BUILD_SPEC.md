@@ -16,15 +16,15 @@ The app is a **client**, not a model: it holds no intelligence of its own. It pa
 
 | Concern | Choice | Why |
 |---|---|---|
-| Desktop runtime | **Electron 31** | Real installable app from web tech; full visual control; one language end-to-end. |
+| Desktop runtime | **Electron 45** | Real installable app from web tech; full visual control; one language end-to-end. |
 | Renderer | **Vanilla JS** (no framework, no build step) | Readable; zero compilation; easy for a non-programmer to follow. |
-| LLM client | **`openai` SDK v4** (CommonJS) against any OpenAI-compatible endpoint | Standard, well-tested streaming; forwards provider-specific extras. |
+| LLM client | **`openai` SDK v7** (CommonJS) against any OpenAI-compatible endpoint | Standard, well-tested streaming; forwards provider-specific extras. |
 | Markdown | **`marked`** (vendored UMD) + a DOM-tree sanitizer | Live formatting of model output. |
 | Local embeddings | **`@huggingface/transformers`** (lazy) — `nomic-ai/nomic-embed-text-v1.5`, Matryoshka-truncated to 256 dims | Semantic lorebook retrieval with zero cloud calls. |
 | Packaging | **electron-builder** (NSIS target) | Double-clickable Windows installer. |
 | Persistence | Plain text + JSON in the OS user-data folder | Survives reinstalls/updates; editable by hand. |
 
-Node/npm are required to develop and build; the shipped `.exe` has no runtime dependencies.
+Node 22.12 or newer (what Electron asks for) and npm are required to develop and build; the shipped `.exe` has no runtime dependencies.
 
 ---
 

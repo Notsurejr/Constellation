@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- **The glow that sits on a colour word** is parked where the word lands. A fresh message slides up into place when a chat opens, and the glow used to be parked wherever the slide had got to, so it could sit a few pixels low.
+
+### Changed
+
+- **Dependencies brought up to date.** Electron 31 to 45 (the engine inside the app moves from Chrome 126 and Node 20 to Chrome 156 and Node 24), electron-builder 24 to 26, `openai` 4 to 7 and `@huggingface/transformers` 4.2 to 4.3. This closes the high-severity advisories against the old Electron, the old builder and the old transformers. Saved API keys keep working: a key locked by the old Electron opens with the new one. The tests and the installer build now run on Node 24.
+- **A smaller package.** The new embedding runtime brings its binaries for five systems. Only the Windows x64 ones are packed now: the installer is 177 MB, against 236 MB without the cut. It is still 14 MB above the previous release, which is Electron itself being larger.
+
+### Removed
+
+- **The icon tool.** The app icon is written by the icon script itself now. The icon file is unchanged, byte for byte.
+
 ## v0.12.13 — Singularity
 
 The Black hole becomes a mode of the chat window, with a sky of its own; attachments get stars beside the scroll bar; and the thinking level moves into the top bar.

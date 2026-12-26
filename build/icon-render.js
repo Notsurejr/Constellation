@@ -7,7 +7,6 @@
 const fs = require('fs');
 const path = require('path');
 const { PNG } = require('pngjs');
-const toIco = require('to-ico');
 
 const N = 1024;                 // master resolution
 const OUT_DIR = __dirname;
@@ -198,12 +197,50 @@ function encodePNG(src, w) {
   return PNG.sync.write(png);
 }
 
-(async () => {
-  const sizes = [256, 128, 64, 48, 32, 16];
-  // Preview at 256 (and 512 upscaled view via master crop).
-  fs.writeFileSync(path.join(OUT_DIR, 'icon-preview.png'), encodePNG(buf, 256));
-  const pngs = sizes.map(s => encodePNG(buf, s));
-  const ico = await toIco(pngs);
-  fs.writeFileSync(path.join(OUT_DIR, 'icon.ico'), ico);
-  console.log('Wrote build/icon.ico (' + sizes.join(',') + ' sizes) and build/icon-preview.png');
-})().catch(e => { console.error(e); process.exit(1); });
+// Packs the images into one multi-resolution .ico, in the layout the project has always
+// shipped: a 6-byte header, one 16-byte entry per image, then each image as a 40-byte
+// header and its raw 32-bit pixels, bottom row first. No dependency needed.
+function packIco(pngs, sizes) {
+  const header = Buffer.alloc(6);
+  header.writeUInt16LE(0, 0);                    // reserved
+  header.writeUInt16LE(1, 2);                    // 1 = an icon, not a cursor
+  header.writeUInt16LE(pngs.length, 4);
+  const dir = Buffer.alloc(16 * pngs.length);
+  const images = pngs.map((png, i) => {
+    const size = sizes[i];
+    const pixels = PNG.sync.read(png).data;
+    const image = Buffer.alloc(40 + size * size * 4);
+    image.writeUInt32LE(40, 0);                  // the size of this header
+    image.writeInt32LE(size, 4);                 // width
+    image.writeInt32LE(size * 2, 8);             // height, counted twice, as an icon asks
+    image.writeUInt16LE(1, 12);                  // colour planes
+    image.writeUInt16LE(32, 14);                 // bits per pixel
+    image.writeUInt32LE(size * size * 4, 20);    // the size of the pixels
+    for (let y = 0; y < size; y++) {             // stored from the bottom row up
+      const from = y * size * 4;
+      const to = 40 + (size - 1 - y) * size * 4;
+      for (let x = 0; x < size; x++) {
+        const p = from + x * 4, q = to + x * 4;
+        image[q] = pixels[p + 2]; image[q + 1] = pixels[p + 1]; image[q + 2] = pixels[p]; image[q + 3] = pixels[p + 3];   // blue, green, red, alpha
+      }
+    }
+    return image;
+  });
+  let offset = header.length + dir.length;
+  images.forEach((image, i) => {
+    const at = i * 16;
+    dir.writeUInt8(sizes[i] >= 256 ? 0 : sizes[i], at);   // 0 stands for 256
+    dir.writeUInt8(sizes[i] >= 256 ? 0 : sizes[i], at + 1);
+    dir.writeUInt16LE(1, at + 4);                // colour planes
+    dir.writeUInt16LE(32, at + 6);               // bits per pixel
+    dir.writeUInt32LE(image.length, at + 8);
+    dir.writeUInt32LE(offset, at + 12);
+    offset += image.length;
+  });
+  return Buffer.concat([header, dir].concat(images));
+}
+const sizes = [256, 128, 64, 48, 32, 16];
+// Preview at 256 (and 512 upscaled view via master crop).
+fs.writeFileSync(path.join(OUT_DIR, 'icon-preview.png'), encodePNG(buf, 256));
+fs.writeFileSync(path.join(OUT_DIR, 'icon.ico'), packIco(sizes.map(s => encodePNG(buf, s)), sizes));
+console.log('Wrote build/icon.ico (' + sizes.join(',') + ' sizes) and build/icon-preview.png');

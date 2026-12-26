@@ -183,7 +183,7 @@ Constellation.colorfx = (function () {
     const item = queueColors[queueIdx];
     if (item && item.el) {
       // The light hops to each word in reading order — a line of colors reads left to right.
-      const c = centerOf(item.el);
+      const c = placeOf(item.el);
       lightAt(c.x, c.y, glowColor(item.hex), params.intensity);
       spawnEffect(item.hex);   // each queued color fires its own celestial event
     }
@@ -236,19 +236,43 @@ Constellation.colorfx = (function () {
     lastScanAt = now;
     runScan(messagesEl);
   }
+  // Where a word sits once it has landed. A fresh message slides up into place (the entrance
+  // rise), and its words read up to 12px lower mid-slide than where they end up. The light is
+  // parked where the word is going to be, so it is right the moment the slide is over.
+  function placeOf(el) {
+    const r = el.getBoundingClientRect();
+    let x = r.left + r.width / 2, y = r.top + r.height / 2;
+    const host = el.closest ? el.closest('.msg') : null;
+    const t = host ? getComputedStyle(host).transform : '';
+    if (t && t !== 'none') { const m = new DOMMatrixReadOnly(t); x -= m.m41; y -= m.m42; }
+    return { x: x, y: y };
+  }
+  // A font that finishes loading reflows the lines while nothing scrolls and nothing in the
+  // page changes (the first italic line of a chat does this). The light goes back to its word:
+  // the gate lets it through, because this is a real move and not keystroke jitter.
+  function rescan(messagesEl) {
+    lastScanTop = NaN;
+    lastFlareKey = '';
+    if (queueColors) {   // a line of colors is playing: put the light back on the word it is on now
+      const item = queueColors[Math.max(0, queueIdx - 1)];
+      if (item && item.el) { const c = centerOf(item.el); lightAt(c.x, c.y, glowColor(item.hex), params.intensity); }
+      return;
+    }
+    scan(messagesEl);
+  }
   function scanInner(messagesEl) {
     const f = ensureFlare();
     const centerY = window.innerHeight / 2;
     const words = messagesEl.querySelectorAll('.colorword');
     const nearby = [];
     for (const w of words) {
-      const r = w.getBoundingClientRect();
-      const wc = r.top + r.height / 2;
+      const c = placeOf(w);
+      const wc = c.y;
       const dist = Math.abs(wc - centerY);
       if (dist >= params.range) continue;
       const rgb = rgbOf(w.dataset.color);
       if (!rgb) continue;
-      nearby.push({ el: w, hex: w.dataset.color, rgb: rgb, dist: dist, prox: 1 - dist / params.range, x: r.left + r.width / 2, y: wc });
+      nearby.push({ el: w, hex: w.dataset.color, rgb: rgb, dist: dist, prox: 1 - dist / params.range, x: c.x, y: wc });
     }
     if (!nearby.length) { if (!queueColors && f.style.opacity !== '0') f.style.opacity = '0'; return; }
 
@@ -288,7 +312,7 @@ Constellation.colorfx = (function () {
         if (key !== lastFlareKey) {
           lastFlareKey = key;
           // The light sits on the nearest color word, in the pastel of the weighted blend.
-          const anchor = centerOf(maxEl || nearby[0].el);
+          const anchor = placeOf(maxEl || nearby[0].el);
           const tint = COLOR ? COLOR.glowTintRgb({ r: Math.round(tr / tw), g: Math.round(tg / tw), b: Math.round(tb / tw) }) : null;
           lightAt(anchor.x, anchor.y, tint || '#ffffff', maxP * params.intensity);
         }
@@ -314,5 +338,12 @@ Constellation.colorfx = (function () {
     }
   }
 
-  return { tagColors: tagColors, scan: scan, setParams: setParams, retint: retint };
+  if (document.fonts && document.fonts.addEventListener) {
+    document.fonts.addEventListener('loadingdone', function () {
+      const m = document.getElementById('messages');
+      if (m) rescan(m);
+    });
+  }
+
+  return { tagColors: tagColors, scan: scan, rescan: rescan, setParams: setParams, retint: retint };
 })();

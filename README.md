@@ -174,7 +174,7 @@ Stack: Electron + vanilla JS (no build step), `marked` for markdown, `@huggingfa
 
 ### Tests
 
-Three layers, no test-framework dependencies — `node:test` and `node:assert/strict` only, Node 20+.
+Three layers, no test-framework dependencies — `node:test` and `node:assert/strict` only, Node 22.12+.
 
 ```bash
 npm run test:unit    # 147 pure-Node tests — engines, compose, card compiler, parser, settings, appearance math, artifact sandbox, workbench

@@ -13,15 +13,17 @@
   },
   "author": "Notsure_jr",
   "license": "MIT",
+  "engines": {
+    "node": ">=22.12.0"
+  },
   "devDependencies": {
-    "electron": "^31.0.0",
-    "electron-builder": "^24.13.3",
-    "pngjs": "^7.0.0",
-    "to-ico": "^1.1.5"
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "pngjs": "^7.0.0"
   },
   "dependencies": {
-    "@huggingface/transformers": "^4.2.0",
-    "openai": "^4.67.0"
+    "@huggingface/transformers": "^4.3.2",
+    "openai": "^7.82.1"
   },
   "build": {
     "appId": "com.constellation.app",
@@ -33,7 +35,8 @@
       "mdexport.js",
       "src/**",
       "config/modes/**",
-      "build/icon.ico"
+      "build/icon.ico",
+      "!node_modules/onnxruntime-node/bin/napi-v6/{darwin,linux,win32/arm64}/**"
     ],
     "win": {
       "target": "nsis"

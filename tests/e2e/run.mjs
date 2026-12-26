@@ -894,10 +894,14 @@ try {
       Constellation.colorfx.scan(m);
     })()`);
     await sleep(400);
+    // The word is measured where it lands: a fresh message is still sliding up into place here,
+    // and the light is parked at the word's resting place, not at wherever the slide has got to.
     const r = await app.ev(`(function () {
       const w = Array.from(document.querySelectorAll('#messages .colorword')).find(function (x) { return x.textContent === 'emerald'; });
       const wr = w.getBoundingClientRect(), f = document.getElementById('colorFlare');
-      return { wx: Math.round(wr.left + wr.width / 2), wy: Math.round(wr.top + wr.height / 2), fx: parseFloat(f.style.getPropertyValue('--flare-x')), fy: parseFloat(f.style.getPropertyValue('--flare-y')), opacity: parseFloat(f.style.opacity) };
+      const t = getComputedStyle(w.closest('.msg')).transform;
+      const slide = t && t !== 'none' ? new DOMMatrixReadOnly(t).m42 : 0;
+      return { wx: Math.round(wr.left + wr.width / 2), wy: Math.round(wr.top + wr.height / 2 - slide), fx: parseFloat(f.style.getPropertyValue('--flare-x')), fy: parseFloat(f.style.getPropertyValue('--flare-y')), opacity: parseFloat(f.style.opacity) };
     })()`);
     assert.ok(Math.abs(r.wx - r.fx) <= 2 && Math.abs(r.wy - r.fy) <= 2, 'light centered on the word: ' + JSON.stringify(r));
     assert.ok(r.opacity > 0, 'glow visible beside the word: ' + r.opacity);
