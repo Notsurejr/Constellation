@@ -1798,7 +1798,26 @@ location.href = "${LEAK}/navigate";
     const text = fs.readFileSync(res.path, 'utf8');
     assert.ok(/^graphics\tcompositing enabled, .*crash limit off true, graphics process deaths \d+$/m.test(text), 'the graphics line is missing or different');
     assert.ok(text.includes('== GRAPHICS EVENTS (the graphics process dying, the machine sleeping and waking) =='), 'the graphics events section is missing');
-    assert.ok(/== FRAME RATE \(frames a second, one sample per 5s, oldest first\) ==\r?\n\S+\t\d+/.test(text), 'the frame-rate section has no samples');
+    assert.ok(/== FRAME RATE \(frames a second, one sample per 5s, oldest first; third column: sky draws per frame, 1 is right\) ==\r?\n\S+\t\d+/.test(text), 'the frame-rate section is missing, or has no samples');
+    // Only the frame-rate section, up to its blank line (the sections below have rows with numbers too).
+    const rates = [];
+    for (const l of (text.split('== FRAME RATE')[1] || '').split(/\r?\n/).slice(1)) { if (!l.trim()) break; rates.push(l); }
+    // A sample the engine paced normally (up to 400 frames a second is well past any screen) says
+    // something. One from a window whose frame clock ran wild, or with too few frames to judge
+    // ('-'), says nothing. Both are left out.
+    const tooMany = rates.filter((l) => { const c = l.trim().split('\t'); return Number(c[1]) > 0 && Number(c[1]) <= 400 && c[2] !== '-' && c[2] !== '1'; });
+    assert.deepEqual(tooMany, [], 'the sky is not drawn exactly once a frame in these samples (time of day, frames a second, sky draws per frame): ' + tooMany.slice(0, 6).map((l) => l.trim().split('\t').map((c, i) => i ? c : c.slice(11, 19)).join(' ')).join('; '));
+  });
+  await t('the sky keeps one drawing loop across wake-ups (it used to gain one on every wake, and drew at 5 frames a second)', async () => {
+    // Five hides and shows, as five returns to the window would be. Then the sky must still be drawn
+    // once per animation frame, not six times.
+    const per = await app.ev(`new Promise((ok) => {
+      for (let i = 0; i < 5; i++) document.dispatchEvent(new Event('visibilitychange'));
+      const S = Constellation.starfield; const before = S.drawn(); let n = 0;
+      const tick = () => { if (++n < 30) requestAnimationFrame(tick); else ok(Math.round((S.drawn() - before) / 30 * 10) / 10); };
+      requestAnimationFrame(tick);
+    })`, true);
+    assert.equal(per, 1, 'the sky is drawn ' + per + ' times per frame after five wake-ups; 1 is right');
   });
 
   // ---------------- error budget ----------------

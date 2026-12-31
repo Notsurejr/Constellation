@@ -96,7 +96,12 @@ Constellation.starfield = (function () {
   function rgba(rgb, a) { return 'rgba(' + rgb[0] + ',' + rgb[1] + ',' + rgb[2] + ',' + a + ')'; }
 
   let running = true;
+  // The frame request that is waiting. There is never more than one: a hidden page gets no
+  // frames, so a request made just before the window hid simply waits, and wakes with the window.
+  let queued = 0;
+  let drawn = 0;        // frames drawn since the page loaded (the diagnostics read it)
   function frame(t) {
+    queued = 0;
     if (!running) return;
     const time = t / 1000;
     ox += (targetX - ox) * 0.05;   // ease the parallax offset for a liquid follow
@@ -144,7 +149,8 @@ Constellation.starfield = (function () {
     moodCur.twinkle += (moodTarget.twinkle - moodCur.twinkle) * 0.004;
     moodCur.dim += (moodTarget.dim - moodCur.dim) * 0.004;
 
-    requestAnimationFrame(frame);
+    drawn++;
+    queued = requestAnimationFrame(frame);
   }
 
   function setDensity(mul) {
@@ -184,9 +190,13 @@ Constellation.starfield = (function () {
   }
 
   // Pause when the window is hidden (minimized / covered) -- free CPU/battery.
+  // Start a loop only when none is waiting. The request that was already waiting when the window
+  // hid is not gone: it wakes with the window. This used to start another loop on every wake
+  // (every return to the window, every morning), and none of them ever ended -- after a hundred
+  // wake-ups the sky was drawn a hundred times in every frame and the app ran at 5 frames a second.
   document.addEventListener('visibilitychange', () => {
     running = !document.hidden;
-    if (running) requestAnimationFrame(frame);
+    if (running && !queued) queued = requestAnimationFrame(frame);
   });
 
   window.addEventListener('mousemove', (e) => {
@@ -196,7 +206,7 @@ Constellation.starfield = (function () {
   window.addEventListener('resize', resize);
   buildGlow();
   resize();
-  requestAnimationFrame(frame);
+  queued = requestAnimationFrame(frame);
 
-  return { setDensity, setTwinkle, setMood, setAccent };
+  return { setDensity, setTwinkle, setMood, setAccent, drawn: () => drawn };
 })();

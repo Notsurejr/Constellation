@@ -510,8 +510,8 @@ ipcMain.handle('diag:report', (_e, payload) => {
     L.push('== LONG FRAMES (>50ms) ==');
     for (const f of (p.frames || [])) row([new Date(f.t).toISOString(), f.ms + 'ms']);
     L.push('');
-    L.push('== FRAME RATE (frames a second, one sample per 5s, oldest first) ==');
-    for (const s of (p.fps || [])) row([new Date(s.t).toISOString(), s.fps]);
+    L.push('== FRAME RATE (frames a second, one sample per 5s, oldest first; third column: sky draws per frame, 1 is right) ==');
+    for (const s of (p.fps || [])) row([new Date(s.t).toISOString(), s.fps, s.sky == null ? '-' : s.sky]);
     L.push('');
     L.push('== SCROLL TRAIL (delta>60px always kept; else at most one per 250ms) ==');
     row(['time', 'scrollTop', 'deltaPx']);

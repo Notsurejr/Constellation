@@ -39,6 +39,10 @@ node tests/graphics/gpu-loss.mjs 4
 
 It uses the lab's probe port (9231) and a throwaway profile, and stops only the graphics process of the instance it started itself. The frame cost should be the same after every stop. Suite R checks that the setting is on, that the card is in use, and that the diagnostics report says so.
 
+The star field is the other half of the long-session slowdown. Its drawing loop paused when the window was hidden and started a new loop whenever the window was shown again, while the old request woke with the window: after a hundred wake-ups the sky was drawn a hundred times in every frame and the app ran at five frames a second. Suite R hides and shows the page five times and checks that the sky is still drawn once per animation frame, and that the report's frame-rate samples say the same (third column, `1`).
+
+Every launcher passes three switches. The first two keep a window that is not in front from being put in the background. The third, `--disable-features=CalculateNativeWinOcclusion`, stops the engine from treating a window that another window covers completely as hidden. A hidden page draws no frames, so without it any check that waits for a frame hangs for as long as the user works in front of the test app.
+
 ## Workbench
 
 The full suite is the release gate: it boots the app and runs everything, which makes it a costly place to learn that a new check has a wrong id or a miscounted number. A check that needs the real app is written first against the workbench, where the app stays up and a run takes seconds:

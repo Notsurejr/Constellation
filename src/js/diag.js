@@ -20,9 +20,14 @@ Constellation.diag = (function () {
   const keys = [];        // {t, n}
   const events = [];      // {t, kind, detail}
   const spans = {};       // name -> {last, max, count, rec: [{t, ms}]}
-  const fpsHist = [];     // {t, fps} — frames a second: shows WHEN the app turned slow
+  const fpsHist = [];     // {t, fps, sky} — frames a second and sky draws per frame: shows WHEN the app turned slow, and whether the sky was drawn too often
   let bootedAt = performance.now();
-  let fpsAvg = 0, frameCount = 0, frameWinT = performance.now();
+  let fpsAvg = 0, frameCount = 0;
+  // How many times the sky was drawn per frame in the last window (set in init's loop). One is right.
+  // The sky used to start another drawing loop on every wake of the window and none ever ended:
+  // this number climbed with them (a hundred of them drew at 5 frames a second), and nothing else showed it.
+  let skyPerFrame = null;
+  const skyDrawn = () => (window.Constellation && Constellation.starfield && Constellation.starfield.drawn) ? Constellation.starfield.drawn() : null;
 
   function push(arr, v, cap) { if (arr.length >= cap) arr.shift(); arr.push(v); }
 
@@ -48,16 +53,31 @@ Constellation.diag = (function () {
       const m = performance && performance.memory;
       if (m) push(heap, { t: Date.now(), used: Math.round(m.usedJSHeapSize / 1024), total: Math.round(m.totalJSHeapSize / 1024) }, MAX.heap);
     }, 15000);
-    // Frame timing: log the SLOW ones (>50ms) and keep a rolling fps estimate.
+    // Frame timing: log the SLOW ones (>50ms) and keep a rolling fps estimate. The window is
+    // measured on the wall clock, never on the frame clock: the frame clock can run strangely
+    // (a test window once reported 750 frames a second on a 165 Hz screen), and a clock must not
+    // measure itself.
     let prev = performance.now();
+    let lastSky = null;   // the last reading of the sky's counter; unknown until the first one
+    let winStart = Date.now();
     requestAnimationFrame(function loop(t) {
       const dt = t - prev; prev = t;
-      if (dt > 30000) { frameWinT = t; frameCount = 0; }   // woke from sleep/occlusion — the gap is not a frame
+      const now = Date.now();
+      if (dt > 30000) { frameCount = 0; lastSky = skyDrawn(); winStart = now; }   // woke from sleep/occlusion — the gap is not a frame
       else {
         frameCount++;
-        if (dt > 50) push(frames, { t: Date.now(), ms: Math.round(dt) }, MAX.frames);
+        if (dt > 50) push(frames, { t: now, ms: Math.round(dt) }, MAX.frames);
       }
-      if (t - frameWinT >= 5000) { fpsAvg = Math.round((frameCount * 1000) / (t - frameWinT)); frameCount = 0; frameWinT = t; push(fpsHist, { t: Date.now(), fps: fpsAvg }, MAX.fps); }
+      if (now - winStart >= 5000) {
+        fpsAvg = Math.round((frameCount * 1000) / (now - winStart));
+        const sky = skyDrawn();
+        // Fewer than fifty frames in the window say nothing: the sky's draw for a frame can land
+        // just after this look, and one frame apart is a fifth at five frames a second.
+        skyPerFrame = (sky != null && lastSky != null && frameCount >= 50) ? Math.round(((sky - lastSky) / frameCount) * 10) / 10 : null;
+        lastSky = sky;
+        frameCount = 0; winStart = now;
+        push(fpsHist, { t: now, fps: fpsAvg, sky: skyPerFrame }, MAX.fps);
+      }
       requestAnimationFrame(loop);
     });
     // Scroll movements on the chat — the raw trail a jump-when-finishes leaves behind.
@@ -93,6 +113,7 @@ Constellation.diag = (function () {
       at: new Date().toISOString(),
       uptimeMin: Math.round((performance.now() - bootedAt) / 60000),
       fps5s: fpsAvg,
+      skyDrawsPerFrame: skyPerFrame,
       domNodesInChat: nodes, fxElements: fx, colorWords: colorwords,
       messages: chatState ? (chatState.messageCount != null ? chatState.messageCount : '?') : '?',
       heapKB: (performance && performance.memory) ? Math.round(performance.memory.usedJSHeapSize / 1024) : null,

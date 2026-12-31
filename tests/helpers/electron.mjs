@@ -31,7 +31,11 @@ export async function launchApp({ userData, cliPort, cdpPort = E2E_CDP_PORT }) {
   killStaleRepoInstances();   // close previous sandbox runs before launching (user rule)
   await sleep(400);
   const child = spawn('npx', ['electron', '.', '--remote-debugging-port=' + cdpPort,
-    '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding'], {
+    '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding',
+    // A window that another window covers completely counts as hidden, and a hidden page draws no
+    // frames: checks that wait for a frame would hang whenever the user works in front of the
+    // test app. Covered or not, this app keeps drawing.
+    '--disable-features=CalculateNativeWinOcclusion'], {
     cwd: REPO,
     env: Object.assign({}, process.env, {
       CONSTELLATION_USER_DATA: userData,

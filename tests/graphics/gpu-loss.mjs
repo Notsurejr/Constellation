@@ -29,7 +29,7 @@ const electronExe = createRequire(path.join(REPO, 'package.json'))('electron'); 
 rmSync(PROFILE, { recursive: true, force: true });
 mkdirSync(PROFILE, { recursive: true });
 writeFileSync(path.join(PROFILE, 'window-state.json'), JSON.stringify({ width: 2560, height: 1400 }), 'utf8');   // the app opens at the size it last had
-const child = spawn(electronExe, ['.', '--remote-debugging-port=' + PORT, '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding'], {
+const child = spawn(electronExe, ['.', '--remote-debugging-port=' + PORT, '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-features=CalculateNativeWinOcclusion'], {
   cwd: REPO, env: Object.assign({}, process.env, { CONSTELLATION_USER_DATA: PROFILE, CONSTELLATION_PORT: '7332', CONSTELLATION_NO_EXTERNAL: '1' }), stdio: 'ignore', detached: true,
 });
 const gpuPids = (kill) => {

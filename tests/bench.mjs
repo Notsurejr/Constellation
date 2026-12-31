@@ -220,7 +220,9 @@ async function boot() {
   const env = Object.assign({}, process.env, { CONSTELLATION_USER_DATA: PROFILE, CONSTELLATION_PORT: String(CLI_PORT), CONSTELLATION_NO_EXTERNAL: '1' });
   delete env.ELECTRON_RUN_AS_NODE;   // set by Electron-based hosts: it would start plain Node instead of the app
   // detached + unref: the app outlives this command. `down` (or the next start) stops it by its port.
-  const child = spawn(electronExe, ['.', '--remote-debugging-port=' + CDP_PORT, '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding'], { cwd: REPO, env, stdio: 'ignore', detached: true });
+  // The last switch: a window another window covers completely counts as hidden and draws no frames,
+  // so a check that waits for a frame hung whenever the user worked in front of the workbench.
+  const child = spawn(electronExe, ['.', '--remote-debugging-port=' + CDP_PORT, '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-features=CalculateNativeWinOcclusion'], { cwd: REPO, env, stdio: 'ignore', detached: true });
   let spawnError = null;
   child.on('error', (e) => { spawnError = e; });
   child.unref();

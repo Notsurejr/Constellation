@@ -217,7 +217,8 @@ Constellation.stream = (function () {
         } else if (anchor) {
           H.restoreScrollAnchor(anchor);
           requestAnimationFrame(() => H.restoreScrollAnchor(anchor));   // late layout can resettle — hold the line twice
-          if (window.Constellation && window.Constellation.diag) window.Constellation.diag.note('anchor-restore', anchor.text.slice(0, 30));   // scroll-capture correlation
+          // The block's kind and offset, never its text: this report promises to hold no chat content.
+          if (window.Constellation && window.Constellation.diag) window.Constellation.diag.note('anchor-restore', 'block ' + (anchor.el ? anchor.el.tagName.toLowerCase() : '?') + ' at ' + Math.round(anchor.off) + 'px');   // scroll-capture correlation
         }
         if (window.Constellation && window.Constellation.diag) window.Constellation.diag.span('finish-render', performance.now() - _diagT0);
         rafId = null;

@@ -324,7 +324,8 @@ Constellation.colorfx = (function () {
         if (maxP > 0.6 && maxEl && !fired.has(maxEl) && now - (lastFiredAt.get(maxEl) || 0) > REFIRE_COOLDOWN_MS) {
           fired.add(maxEl);
           lastFiredAt.set(maxEl, now);
-          if (window.Constellation && window.Constellation.diag) window.Constellation.diag.note('flare', maxEl.textContent);   // flight recorder: WHEN flares fire, and next to what
+          // Which color fired, as its hex: the word itself is chat text, and the report holds none of that.
+          if (window.Constellation && window.Constellation.diag) window.Constellation.diag.note('flare', maxEl.dataset.color || '?');   // flight recorder: WHEN flares fire, and in which color
           spawnEffect(nearby.find(function (n) { return n.el === maxEl; }).hex);
         }
       }
