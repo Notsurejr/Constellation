@@ -5,12 +5,13 @@
 ### Fixed
 
 - **A second cause of the slowdown after long use is fixed: the star field.** The sky started another drawing loop every time its window was shown again (every return to the app, every wake from sleep), and none of those loops ever stopped. Each one cost about 1.7 ms in every single frame, so after about a hundred wake-ups a frame took 180 ms and the app drew five frames a second, all the time, even with nothing happening. Typing, scrolling and menus all waited a fifth of a second. A restart cleared the loops, which is why restarting always helped for a while. The sky now keeps one loop, whatever the window does. (The other cause, the engine giving up on the graphics card, was fixed in v0.12.14.)
+- **An imported character card shows its own picture.** A PNG card carries its picture inside the file, but the importer looked at the avatar address in the card's data first and tried to download that. When the address was dead, or answered with a picture over 600 KB (one Janitor card's did, at 966 KB), the card came in with no picture at all. The picture in the file now always wins; the address is only tried for a JSON card, which carries none. A card that was imported without its picture gets it back when it is imported again (same name and creator, so it is the same character and its chats stay linked).
 
 ### Changed
 
 - **The diagnostics report shows how many times the star field is drawn per frame.** One is right; the number climbed with every wake-up before the fix, and nothing else in the report showed it. The frame rate in that report is counted on the wall clock now, so it stays true even when the engine's own frame clock runs strangely.
 - **The diagnostics report holds no chat text any more.** Two of its notes carried the opening words of a paragraph and the colour word a glow sat on. They now carry the paragraph's kind and offset, and the colour's code.
-- The automated test suite now runs 273 checks (147 unit, 100 end-to-end, 26 chaos). The test app keeps drawing while another window covers it, so a check that waits for a frame no longer hangs when someone is working in front of it.
+- The automated test suite now runs 274 checks (147 unit, 101 end-to-end, 26 chaos). The test app keeps drawing while another window covers it, so a check that waits for a frame no longer hangs when someone is working in front of it.
 
 ## v0.12.14 — Perihelion
 

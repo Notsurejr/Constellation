@@ -1230,17 +1230,34 @@ ipcMain.handle('tokenizer:count', async (_e, messages) => {
 // ---------- IPC: characters (imported cards) + personas ----------
 // (cardId, extractCardFromPng and normalizeCard live in src/js/mainutil.js — shared with the unit suite)
 
-// Pull the avatar once at import and inline it as a data URL — the renderer CSP blocks
-// remote images, and we don't want cards phoning home on every render.
+// A picture as a small embedded thumbnail: the card's icon in the Cast. A 4K multi-MB portrait
+// becomes a small JPEG (256 wide), not a bloated base64 blob in the record. '' when the picture
+// cannot be read, or when even the thumbnail is oversized.
+function thumbnailDataUrl(buf) {
+  try {
+    const img = nativeImage.createFromBuffer(buf);
+    if (img.isEmpty()) return '';
+    const scaled = (img.getSize().width > 256) ? img.resize({ width: 256 }) : img;
+    const jpg = scaled.toJPEG(82);
+    if (jpg.length > 600 * 1024) return '';   // cap: the Cast falls back to the initial chip
+    return 'data:image/jpeg;base64,' + jpg.toString('base64');
+  } catch (e) { console.warn('[constellation]', e && e.message || e); return ''; }
+}
+
+// The avatar a card points at, fetched for a JSON card, which carries no picture of its own.
+// The renderer CSP blocks remote images, and cards must not phone home on every render, so it is
+// inlined once as a data URL.
 async function fetchAvatarDataUrl(url) {
+  if (!/^https?:\/\//i.test(String(url || ''))) return '';   // "none" and the like are not addresses
   try {
     const res = await fetch(String(url), { signal: AbortSignal.timeout(12000) });
     if (!res.ok) return '';
     const buf = Buffer.from(await res.arrayBuffer());
-    if (buf.length > 600 * 1024) return '';   // oversized "avatars" aren't avatars
+    if (buf.length > 8 * 1024 * 1024) return '';   // that is not an avatar
     const type = res.headers.get('content-type') || 'image/png';
     if (!/^image\//.test(type)) return '';
-    return 'data:' + type + ';base64,' + buf.toString('base64');
+    if (buf.length <= 600 * 1024) return 'data:' + type + ';base64,' + buf.toString('base64');   // small enough to keep whole
+    return thumbnailDataUrl(buf);   // too big to keep whole (a Janitor card's "avatar" is 966 KB): a thumbnail of it, if it can be read
   } catch (e) { console.warn('[constellation]', e && e.message || e); return ''; }
 }
 
@@ -1257,15 +1274,8 @@ async function importCharacterFiles(paths) {
         const pngBuf = fs.readFileSync(p);
         raw = extractCardFromPng(pngBuf);   // the image IS the card (tEXt/zTXt chunk)
         if (!raw) { out.push({ ok: false, error: 'No character data chunk in ' + path.basename(p) + ' (not a chara card PNG?)' }); continue; }
-        // The card's picture becomes its icon: downscaled once at import (a 4K multi-MB
-        // portrait becomes a small embedded thumbnail, not a bloated base64 blob).
-        try {
-          const img = nativeImage.createFromBuffer(pngBuf);
-          const scaled = (img.getSize().width > 256) ? img.resize({ width: 256 }) : img;
-          const jpg = scaled.toJPEG(82);
-          pngAvatar = 'data:image/jpeg;base64,' + jpg.toString('base64');
-          if (jpg.length > 600 * 1024) pngAvatar = '';   // cap: fall back to the initial chip
-        } catch (e) { console.warn('[constellation]', e && e.message || e); }
+        // The card's own picture becomes its icon.
+        pngAvatar = thumbnailDataUrl(pngBuf);
       } else {
         raw = JSON.parse(fs.readFileSync(p, 'utf8'));
       }
@@ -1273,7 +1283,10 @@ async function importCharacterFiles(paths) {
       if (!norm) { out.push({ ok: false, error: 'No character name found in ' + path.basename(p) }); continue; }
       const dupeKey = norm.name.toLowerCase() + '|' + (norm.creator || '').toLowerCase();
       const prior = existing[dupeKey];
-      const avatar = norm.avatarUrl ? await fetchAvatarDataUrl(norm.avatarUrl) : pngAvatar;
+      // The picture in hand wins. A PNG card carries its own, and that is the one the user picked
+      // up; the avatar address inside the card data is only a fallback (it used to be tried first:
+      // a card whose address was dead, or answered with more than 600 KB, lost its picture).
+      const avatar = pngAvatar || (norm.avatarUrl ? await fetchAvatarDataUrl(norm.avatarUrl) : '');
       // Same name+creator -> keep the OLD id (existing chats' badges stay linked) and refresh the card.
       const rec = Object.assign({ id: prior ? prior.id : cardId(norm.name), avatar: avatar || (prior ? prior.avatar : ''), importedAt: prior ? prior.importedAt : Date.now(), source: path.basename(p) }, norm);
       delete rec.avatarUrl;

@@ -178,7 +178,7 @@ Three layers, no test-framework dependencies — `node:test` and `node:assert/st
 
 ```bash
 npm run test:unit    # 147 pure-Node tests — engines, compose, card compiler, parser, settings, appearance math, artifact sandbox, workbench
-npm run test:e2e     # 100 end-to-end checks — boots the real app, drives it over CDP
+npm run test:e2e     # 101 end-to-end checks — boots the real app, drives it over CDP
 npm run test:chaos   # 26 hostile-input checks — XSS, corrupt files, broken network
 npm run test:all     # all three
 ```

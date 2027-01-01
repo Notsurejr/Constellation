@@ -6,6 +6,8 @@ import fs from 'node:fs';
 import { createServer } from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
+import zlib from 'node:zlib';
 import assert from 'node:assert/strict';
 import { spawnMock, sleep } from '../helpers/mock.mjs';
 import { launchApp, E2E_CDP_PORT } from '../helpers/electron.mjs';
@@ -692,6 +694,27 @@ try {
     assert.ok(after.chars > before.chars, 'card landed in The Cast: ' + before.chars + ' → ' + after.chars + ' | overlays: ' + after.overlayCount + ' badge: ' + after.badge + ' bodyChildren: ' + after.bodyChildren + ' chips: ' + after.chips);
     assert.equal(after.overlay, false, 'no importer modal for cards');
     assert.equal(after.chips, before.chips, 'no attachment chip for cards');
+  });
+  await t('a PNG card keeps its own picture, whatever avatar address its data carries', async () => {
+    // A card shaped like a Janitor export: a tall picture, the card in a tEXt 'chara' chunk before
+    // IEND, and an avatar address inside the data (dead here). The importer used to try that address
+    // first: a card whose address was dead, or answered with more than 600 KB, came in with no
+    // picture at all, though the picture was in the file all along.
+    const { PNG } = createRequire(path.resolve(PROFILE, '..', 'package.json'))('pngjs');
+    const pic = new PNG({ width: 768, height: 1122 });
+    for (let i = 0; i < pic.data.length; i += 4) { pic.data[i] = (i * 7) % 256; pic.data[i + 1] = 60; pic.data[i + 2] = 190; pic.data[i + 3] = 255; }
+    const img = PNG.sync.write(pic);
+    const text = Buffer.from('chara\0' + Buffer.from(JSON.stringify({ spec: 'chara_card_v2', data: { name: 'Probe Own Picture', description: 'A synthetic card for a check.', avatar: 'http://127.0.0.1:9/nothing.png' } })).toString('base64'), 'latin1');
+    const head = Buffer.alloc(8); head.writeUInt32BE(text.length, 0); head.write('tEXt', 4, 'ascii');
+    const crc = Buffer.alloc(4); crc.writeUInt32BE(zlib.crc32(Buffer.concat([Buffer.from('tEXt', 'ascii'), text])), 0);
+    const p = path.join(PROFILE, 'probe-own-picture.png');
+    fs.writeFileSync(p, Buffer.concat([img.slice(0, img.length - 12), head, text, crc, img.slice(img.length - 12)]));
+    const r = await app.ev(`window.api.importCharacterFiles([${JSON.stringify(p)}]).then((x) => x[0])`, true);
+    assert.equal(r.ok, true, JSON.stringify(r));
+    const av = (r.character && r.character.avatar) || '';
+    assert.ok(/^data:image\/jpeg;base64,/.test(av), 'the card came in without its own picture: ' + (av || '(empty)').slice(0, 40));
+    const size = await app.ev(`new Promise((ok) => { const i = new Image(); i.onload = () => ok(i.naturalWidth + 'x' + i.naturalHeight); i.onerror = () => ok('not an image'); i.src = ${JSON.stringify(av)}; })`, true);
+    assert.equal(size, '256x374', 'the thumbnail is not the tall card picture scaled to 256 wide: ' + size);
   });
   await t('prompt box drop stays STRICTLY an attachment', async () => {
     const before = await app.ev(`document.querySelectorAll('#attachments .attach-chip').length`);
