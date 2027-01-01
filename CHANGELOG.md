@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## v0.12.15 — Zenith
+
+The app keeps its speed however long it stays open, and every imported character card shows its own picture.
 
 ### Fixed
 
@@ -11,7 +13,11 @@
 
 - **The diagnostics report shows how many times the star field is drawn per frame.** One is right; the number climbed with every wake-up before the fix, and nothing else in the report showed it. The frame rate in that report is counted on the wall clock now, so it stays true even when the engine's own frame clock runs strangely.
 - **The diagnostics report holds no chat text any more.** Two of its notes carried the opening words of a paragraph and the colour word a glow sat on. They now carry the paragraph's kind and offset, and the colour's code.
-- The automated test suite now runs 274 checks (147 unit, 101 end-to-end, 26 chaos). The test app keeps drawing while another window covers it, so a check that waits for a frame no longer hangs when someone is working in front of it.
+- The test app keeps drawing while another window covers it, so a check that waits for a frame no longer hangs when someone is working in front of it.
+
+The automated test suite now runs 274 checks (147 unit, 101 end-to-end, 26 chaos).
+
+Upgrading is safe: chats, settings, keys, lorebooks and panes keep their state.
 
 ## v0.12.14 — Perihelion
 
